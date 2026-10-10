@@ -731,7 +731,12 @@ export function createFakeDom(page, initialEmit) {
             pendingMove = undefined;
             reply({});
           }, page.moveAckDelayMs);
-          pendingMove = { flush: () => (clearTimeout(timer), reply({})) };
+          pendingMove = {
+            flush: () => {
+              clearTimeout(timer);
+              reply({});
+            },
+          };
           return true;
         }
         if (params.type === "mousePressed" && pendingMove) {
