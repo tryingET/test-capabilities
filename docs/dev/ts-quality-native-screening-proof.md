@@ -15,7 +15,7 @@ unchanged.
 
 - Authorization: the Holding Owner, owner of this repo, authorized this scoped screening on 2026-10-10 (ts-quality
   AK6704, evidence 14901), naming the slice, the commands and the output effects.
-- Receiver acceptance of these results: **pending** (see the end of this file).
+- Receiver acceptance of these results: **accepted** by the Holding Owner on 2026-10-10 (ts-quality AK6704, evidence 15123).
 
 ## Identity
 
@@ -98,5 +98,6 @@ in the ignored `.ts-quality/runs/` like every other screening run and can be del
 
 ## Receiver acceptance
 
-Pending: the receiver owner's acceptance of these local results and of the rollback is to be recorded on ts-quality
-AK6704.
+Accepted on 2026-10-10 by the Holding Owner, owner of this repo, for the local results and the rollback above
+(ts-quality AK6704, evidence 15123). This accepts local evidence of the then-unreleased source. It is not adoption of
+a published version: that is the npm `0.8.0` adoption recorded in `ts-quality-current-vs-target.md`.
