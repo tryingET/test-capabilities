@@ -8,8 +8,13 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
+// Only the repo's .gitignore is under test: git reads the host's excludes file even without a
+// global config ($XDG_CONFIG_HOME/git/ignore), so it is turned off here (AK9004).
 function git(cwd, args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const result = spawnSync("git", ["-c", `core.excludesFile=${os.devNull}`, ...args], {
+    cwd,
+    encoding: "utf8",
+  });
   assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout;
 }
@@ -26,6 +31,12 @@ function writeFixture(root, files) {
 // bytes, then prove both tracked and fresh source still produce diagnostics.
 test("generated workspace state is VCS-ignored without hiding fresh source", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "tc-generated-vcs-"));
+  // a host-level exclude (here the AK7932 `.ontology/`) must not decide this repo's policy (AK9004)
+  const host = mkdtempSync(path.join(os.tmpdir(), "tc-generated-host-"));
+  mkdirSync(path.join(host, "git"));
+  writeFileSync(path.join(host, "git", "ignore"), ".ontology/\n", "utf8");
+  const previousXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = host;
   try {
     git(root, ["init", "-q"]);
     writeFixture(root, {
@@ -51,7 +62,13 @@ test("generated workspace state is VCS-ignored without hiding fresh source", () 
     ])
       assert.ok(paths.includes(file), `${file} remains visible to git`);
   } finally {
+    if (previousXdg === undefined) {
+      delete process.env.XDG_CONFIG_HOME;
+    } else {
+      process.env.XDG_CONFIG_HOME = previousXdg;
+    }
     rmSync(root, { recursive: true, force: true });
+    rmSync(host, { recursive: true, force: true });
   }
 });
 
