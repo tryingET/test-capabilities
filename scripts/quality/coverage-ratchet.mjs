@@ -345,6 +345,8 @@ export function collectCoverage({ root, baseline, reportDir }) {
   rmSync(reportDir, { recursive: true, force: true });
   mkdirSync(reportDir, { recursive: true });
   const args = [
+    path.join(root, "scripts", "with-test-tmpdir.mjs"),
+    process.execPath,
     c8,
     "--all",
     ...(baseline.include ?? ["dist/**/*.js"]).flatMap((pattern) => ["--include", pattern]),

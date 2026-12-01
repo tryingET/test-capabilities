@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 function isEnabled(value) {
   const normalized = String(value ?? "")
@@ -30,7 +31,8 @@ console.log(
     : `ci-targeted: running ${tests.length} file(s) in quiet mode.`,
 );
 
-const result = spawnSync(process.execPath, ["--test", ...tests], {
+const wrapper = fileURLToPath(new URL("./with-test-tmpdir.mjs", import.meta.url));
+const result = spawnSync(process.execPath, [wrapper, process.execPath, "--test", ...tests], {
   env: process.env,
   stdio: verbose ? "inherit" : "pipe",
   encoding: verbose ? undefined : "utf8",

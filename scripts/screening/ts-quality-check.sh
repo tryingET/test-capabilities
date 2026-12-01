@@ -19,7 +19,7 @@ trap 'rm -rf "$SCREENING_CONTROL_ROOT" "$SCREENING_RUNTIME_ROOT"' EXIT
 build_isolated_runtime_dist "$SCREENING_RUNTIME_ROOT/dist"
 mkdir -p "$SCREENING_CONTROL_ROOT/coverage"
 export TS_QUALITY_SCREENING_COVERAGE_LCOV_PATH="$(repo_relative_path_from_absolute "$SCREENING_CONTROL_ROOT/coverage/lcov.info")"
-node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination="$SCREENING_CONTROL_ROOT/coverage/lcov.raw.info" tests/*.test.mjs
+node ./scripts/with-test-tmpdir.mjs node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination="$SCREENING_CONTROL_ROOT/coverage/lcov.raw.info" tests/*.test.mjs
 node ./scripts/screening/remap-lcov-to-src.mjs "$SCREENING_CONTROL_ROOT/coverage/lcov.raw.info" "$SCREENING_CONTROL_ROOT/coverage/lcov.info"
 
 mapfile -d '' -t forwarded_args < <(append_diff_aware_screening_args "$@")

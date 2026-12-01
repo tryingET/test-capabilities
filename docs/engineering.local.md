@@ -76,6 +76,11 @@ syntax, typecheck, structure, contract and coverage checks remain unchanged.
 - `npm run ci:smoke`
 - `npm run quality:ci`
 
+The test commands run fixtures inside a per-run directory under the caller’s `TMPDIR`.
+For a focused run, use `node scripts/with-test-tmpdir.mjs node --test tests/<file>.test.mjs`.
+When checking that an initially empty `TMPDIR` stays empty with npm 12, set
+`NODE_DISABLE_COMPILE_CACHE=1` before launching npm: its own startup cache precedes repo scripts.
+
 ## Standardized Justfile surface (AK6583)
 
 The owned-lane [contract](../../docs/project/standardized-justfile-contract.md) standardizes

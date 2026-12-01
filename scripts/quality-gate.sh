@@ -91,7 +91,7 @@ run_tests() {
   fi
 
   if [[ "${#test_files[@]}" -gt 0 ]]; then
-    node --test "${test_files[@]}"
+    node ./scripts/with-test-tmpdir.mjs node --test "${test_files[@]}"
   else
     echo "node tests: skipped (no test files matching tests/*.test.*)"
   fi
