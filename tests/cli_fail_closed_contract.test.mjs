@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { createFakeSurf, readyPages } from "./helpers/fake-surf.mjs";
+import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const binPath = new URL("../bin/test-capabilities", import.meta.url).pathname;
@@ -302,7 +303,9 @@ test("CLI test command accepts URL overrides without certifying a Bombadil timeo
 
   writeFileSync(
     fakeBombadil,
-    "#!/bin/sh\necho 'using default specification' >&2\nprintf '%s\\n' \"$@\" > \"$0.argv\"\ntrap '' TERM\nexec sleep 30\n",
+    legacyScript(
+      "#!/bin/sh\necho 'using default specification' >&2\nprintf '%s\\n' \"$@\" > \"$0.argv\"\ntrap '' TERM\nexec sleep 30\n",
+    ),
     { mode: 0o755 },
   );
   writeFileSync(

@@ -24,7 +24,7 @@ const violation = z.union([
     })
     .strict(),
 ]);
-const page = z.object({
+export const page = z.object({
   timestamp: time,
   url: text,
   hash_previous: counter.nullable(),
@@ -78,7 +78,8 @@ function observedTrace(data: Buffer, origin: string, startedAt: number): Observa
   return observed;
 }
 
-interface TraceEvidence {
+export interface TraceEvidence {
+  traceSummary?: { states: number; actions: number; violations: number };
   tracePath?: string;
   /** Fresh bytes count towards the attempt receipt even if their contents prove nothing. */
   traceBytes?: number;

@@ -31,6 +31,8 @@ export interface SpawnStepInput {
   env?: NodeJS.ProcessEnv;
   cwd?: string;
   maxOutputChars?: number;
+  /** For structured reads only: discard all stdout on invalid or incomplete UTF-8. */
+  strictUtf8Stdout?: boolean;
 }
 
 /** Appends `chunk` to `current` up to `cap` characters, marking the cut once. */
@@ -154,9 +156,26 @@ export function spawnStep(input: SpawnStepInput): Promise<RawResult> {
       }
     };
 
-    proc.stdout?.on("data", (data) => {
-      stdout = appendCappedOutput(stdout, String(data), cap);
-    });
+    if (input.strictUtf8Stdout) {
+      // A pipe can split a code point. A real U+FFFD in valid text is not a decode error.
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+      let invalid = false;
+      function decode(data?: Buffer) {
+        if (invalid) return;
+        try {
+          stdout = appendCappedOutput(stdout, decoder.decode(data, { stream: !!data }), cap);
+        } catch {
+          invalid = true;
+          stdout = "";
+        }
+      }
+      proc.stdout?.on("data", decode);
+      proc.stdout?.on("end", () => decode());
+    } else {
+      proc.stdout?.on("data", (data) => {
+        stdout = appendCappedOutput(stdout, String(data), cap);
+      });
+    }
     proc.stderr?.on("data", (data) => {
       stderr = appendCappedOutput(stderr, String(data), cap);
     });

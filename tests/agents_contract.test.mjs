@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
-import { legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
+import { legacyScript, legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { BombadilAgent, CliTesterAgent, SurfAgent, TerminalFuzzerAgent } = await importRuntimeModule(
@@ -35,7 +35,11 @@ function tempDir(label) {
 
 function writeExecutable(filePath, script) {
   mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, script, "utf8");
+  writeFileSync(
+    filePath,
+    path.basename(filePath) === "bombadil" ? legacyScript(script) : script,
+    "utf8",
+  );
   chmodSync(filePath, 0o755);
 }
 

@@ -1,21 +1,31 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import {
+  type BombadilBinaryResolution,
+  resolveBombadilBinaryResolution,
+} from "./bombadil-provider.js";
+
+export {
+  type BombadilBinaryResolution,
+  resolveBombadilBinary,
+  resolveBombadilBinaryResolution,
+} from "./bombadil-provider.js";
+
 import type { Adapter, AdapterEffect, AdapterInvocation, AdapterStep } from "./adapter.js";
 import { invokeAdapter } from "./adapter.js";
-import { priorTrace, traceEvidence } from "./bombadil-trace.js";
+import {
+  appendBombadilOptionArgs,
+  type BombadilDialect,
+  checkWebOptions,
+  outputFile,
+} from "./bombadil-arguments.js";
+import { binaryEvidence, MAX_JSON_CHARS } from "./bombadil-binary-trace.js";
+import { priorTrace, type TraceEvidence, traceEvidence } from "./bombadil-trace.js";
 import type { ExpectDeclaration, RawResult, ResultOutcome } from "./result-classification.js";
 import { classifyResult } from "./result-classification.js";
 import { spawnStep } from "./spawn-step.js";
 
 /** Bombadil is always run under an explicit budget; this is the floor when a caller omits one. */
 const DEFAULT_BOMBADIL_TIMEOUT_MS = 10_000;
-
-const BUILT_BOMBADIL_RELATIVE_PATHS = [
-  path.join("target", "release", "bombadil"),
-  path.join("target", "debug", "bombadil"),
-] as const;
 
 export type BombadilRunStatus = "completed" | "budget_exhausted" | "violation" | "runtime_error";
 
@@ -49,18 +59,16 @@ export interface BombadilRunInput {
   options?: BombadilRunOptions;
 }
 
-export interface BombadilBinaryResolution {
-  binaryPath: string;
-  provider:
-    | "explicit_bin"
-    | "explicit_repo_build"
-    | "workspace_contrib_build"
-    | "vendored"
-    | "path";
-  resolutionNotes: string[];
-}
+interface BombadilAttempt extends Omit<TraceEvidence, "observed"> {
+  dialect?: BombadilDialect;
+  diagnostic?:
+    | "replay"
+    | "runtime_error"
+    | "watchdog"
+    | "invalid_trace"
+    | "exit_trace_mismatch"
+    | "no_action";
 
-interface BombadilAttempt {
   status: BombadilRunStatus;
   binaryPath: string;
   binaryProvider: BombadilBinaryResolution["provider"];
@@ -81,8 +89,6 @@ interface BombadilAttempt {
 
 export interface BombadilRunResult extends BombadilAttempt {
   origin: string;
-  tracePath?: string;
-  traceBytes?: number;
   usedDefaultSpecification: boolean;
 }
 
@@ -90,7 +96,7 @@ export interface BombadilAdapterProbe {
   binaryPath: string;
   provider: BombadilBinaryResolution["provider"];
   resolutionNotes: string[];
-  /** the runtime never asks the binary for its version; resolution notes are the evidence */
+  /** synchronous resolution only; compatibility is checked asynchronously before action */
   versionProbed: false;
 }
 
@@ -104,146 +110,9 @@ export interface BombadilTerminalRunResult extends BombadilAttempt {
   targetCommand: string[];
 }
 
-function resolvePackageRoot(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.TEST_CAPABILITIES_PACKAGE_ROOT) {
-    return path.resolve(env.TEST_CAPABILITIES_PACKAGE_ROOT);
-  }
-
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-}
-
-function firstBuiltBombadilBinary(repoRoot: string): string | undefined {
-  for (const relativePath of BUILT_BOMBADIL_RELATIVE_PATHS) {
-    const candidate = path.join(repoRoot, relativePath);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return undefined;
-}
-
-function renderMissingBuildNote(repoRoot: string, contextLabel: string): string {
-  if (!existsSync(repoRoot)) {
-    return `${contextLabel} points to ${repoRoot}, but that Bombadil checkout does not exist.`;
-  }
-
-  const candidateList = BUILT_BOMBADIL_RELATIVE_PATHS.map((relativePath) =>
-    path.join(repoRoot, relativePath),
-  ).join(" or ");
-  return `${contextLabel} found at ${repoRoot}, but no built Bombadil binary exists at ${candidateList}. Build Bombadil first (for example: 'cargo build --release --bin bombadil'). Upstream Bombadil 0.5 no longer requires esbuild, but local source builds may still need trunk or the project Nix shell.`;
-}
-
-function resolveBombadilRepoRoot(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const explicit = env.TEST_CAPABILITIES_BOMBADIL_REPO?.trim();
-  if (explicit) {
-    return path.resolve(explicit);
-  }
-
-  const packageRoot = resolvePackageRoot(env);
-  const workspaceContribRepo = path.resolve(packageRoot, "..", "..", "contrib", "bombadil");
-  return existsSync(workspaceContribRepo) ? workspaceContribRepo : undefined;
-}
-
-export function resolveBombadilBinaryResolution(
-  env: NodeJS.ProcessEnv = process.env,
-): BombadilBinaryResolution {
-  const explicitBinary = env.TEST_CAPABILITIES_BOMBADIL_BIN?.trim();
-  if (explicitBinary) {
-    return {
-      binaryPath: explicitBinary,
-      provider: "explicit_bin",
-      resolutionNotes: [],
-    };
-  }
-
-  const repoRoot = resolveBombadilRepoRoot(env);
-  if (repoRoot) {
-    const builtBinary = firstBuiltBombadilBinary(repoRoot);
-    if (builtBinary) {
-      return {
-        binaryPath: builtBinary,
-        provider: env.TEST_CAPABILITIES_BOMBADIL_REPO
-          ? "explicit_repo_build"
-          : "workspace_contrib_build",
-        resolutionNotes: [],
-      };
-    }
-  }
-
-  const resolutionNotes = repoRoot
-    ? [
-        renderMissingBuildNote(
-          repoRoot,
-          env.TEST_CAPABILITIES_BOMBADIL_REPO
-            ? "TEST_CAPABILITIES_BOMBADIL_REPO"
-            : "Workspace contrib Bombadil checkout",
-        ),
-      ]
-    : [];
-
-  const vendored = path.join(resolvePackageRoot(env), "external", "bombadil");
-  if (existsSync(vendored)) {
-    return {
-      binaryPath: vendored,
-      provider: "vendored",
-      resolutionNotes,
-    };
-  }
-
-  return {
-    binaryPath: "bombadil",
-    provider: "path",
-    resolutionNotes,
-  };
-}
-
-export function resolveBombadilBinary(env: NodeJS.ProcessEnv = process.env): string {
-  return resolveBombadilBinaryResolution(env).binaryPath;
-}
-
 function extractTracePath(output: string): string | undefined {
   const match = output.match(/storing trace in\s+(\S+)/i);
   return match?.[1];
-}
-
-function appendBombadilOptionArgs(args: string[], options: BombadilRunOptions): void {
-  if (options.outputPath) {
-    args.push("--output-path", options.outputPath);
-  }
-
-  for (const [key, value] of Object.entries(options.headers ?? {})) {
-    if (key.includes("=") || value.includes("\n") || value.includes("\r")) {
-      throw new Error(
-        "Bombadil headers must be KEY=VALUE pairs without '=' in the key or newlines.",
-      );
-    }
-    args.push("--header", `${key}=${value}`);
-  }
-
-  if (options.width !== undefined) {
-    args.push("--width", String(options.width));
-  }
-
-  if (options.height !== undefined) {
-    args.push("--height", String(options.height));
-  }
-
-  if (options.deviceScaleFactor !== undefined) {
-    args.push("--device-scale-factor", String(options.deviceScaleFactor));
-  }
-
-  if (options.instrumentJavaScript?.length) {
-    args.push("--instrument-javascript", options.instrumentJavaScript.join(","));
-  }
-
-  if (options.chromeGrantPermissions?.length) {
-    args.push("--chrome-grant-permissions", options.chromeGrantPermissions.join(","));
-  }
-
-  if (options.reproduceTracePath) {
-    args.push("--reproduce", options.reproduceTracePath);
-  }
 }
 
 function deriveBombadilStatus(input: {
@@ -292,6 +161,7 @@ export const bombadilAdapter: Adapter<BombadilBinaryResolution, BombadilAdapterP
       source: "bombadil",
       command: resolution.binaryPath,
       args,
+      maxOutputChars: step.command === "trace" ? MAX_JSON_CHARS : undefined,
       timeoutMs: step.timeoutMs ?? DEFAULT_BOMBADIL_TIMEOUT_MS,
       ...(step.env ? { env: step.env } : {}),
       display: [resolution.binaryPath, ...args],
@@ -299,6 +169,11 @@ export const bombadilAdapter: Adapter<BombadilBinaryResolution, BombadilAdapterP
   },
 
   effects(step: AdapterStep): AdapterEffect {
+    if (step.command === "--version" || step.command === "trace")
+      return {
+        effect: "read_only",
+        reason: "Inspect Bombadil version or decode its trace without invoking a target.",
+      };
     return {
       effect: "mutating",
       scope: "target",
@@ -314,6 +189,8 @@ export const bombadilAdapter: Adapter<BombadilBinaryResolution, BombadilAdapterP
       source: "bombadil",
       command: invocation.command,
       args: invocation.args,
+      maxOutputChars: invocation.maxOutputChars,
+      strictUtf8Stdout: invocation.args[0] === "trace",
       timeoutMs: invocation.timeoutMs,
       ...(invocation.env ? { env: invocation.env } : {}),
     });
@@ -324,74 +201,194 @@ export const bombadilAdapter: Adapter<BombadilBinaryResolution, BombadilAdapterP
   },
 };
 
-interface BoundedBombadilRun {
-  resolution: BombadilBinaryResolution;
-  command: string[];
-  raw: RawResult;
-  stdout: string;
-  stderr: string;
-  combinedOutput: string;
-  ranOutput: boolean;
-}
-
-/** One bounded Bombadil invocation through the kernel boundary. */
-async function runBoundedBombadilProcess(input: {
-  stepId: string;
-  command: string;
-  args: string[];
-  subject: string;
-  env?: NodeJS.ProcessEnv;
-  durationMs: number;
-}): Promise<BoundedBombadilRun> {
-  const { raw, invocation, resolution } = await invokeAdapter(
-    bombadilAdapter,
-    {
-      id: input.stepId,
-      command: input.command,
-      args: input.args,
-      timeoutMs: input.durationMs,
-      subject: input.subject,
-      ...(input.env ? { env: input.env } : {}),
-    },
-    ...(input.env ? [{ env: input.env }] : []),
+function invoke(
+  resolution: BombadilBinaryResolution,
+  env: NodeJS.ProcessEnv,
+  command: string,
+  args: string[],
+  timeoutMs: number,
+) {
+  return invokeAdapter(
+    { ...bombadilAdapter, resolve: () => resolution },
+    { id: `bombadil.${command}`, command, args, timeoutMs, env },
+    { env },
   );
-
-  const stdout = raw.stdout.trim();
-  const stderr = raw.stderr.trim();
-  return {
-    resolution,
-    command: invocation.display,
-    raw,
-    stdout,
-    stderr,
-    combinedOutput: [stdout, stderr].filter(Boolean).join("\n"),
-    ranOutput: stdout.length > 0 || stderr.length > 0,
-  };
 }
 
-function renderBombadilStderr(run: BoundedBombadilRun): string {
-  const notes = run.resolution.resolutionNotes;
-  if (run.raw.spawnFailure) {
-    return [run.raw.spawnFailure, ...notes].join("\n");
+const guidance =
+  "Set TEST_CAPABILITIES_BOMBADIL_BIN to a trusted Bombadil 0.5.0 or 0.8.1 executable.";
+export async function checkBombadilDialect(
+  resolution: BombadilBinaryResolution,
+  env: NodeJS.ProcessEnv,
+): Promise<{ dialect: BombadilDialect } | { error: string }> {
+  const { raw } = await invoke(resolution, env, "--version", ["--version"], 3000);
+  if (raw.exitCode === 0 && !raw.signal && !raw.timedOut && !raw.spawnFailure && !raw.stderr) {
+    const version = /^bombadil (0\.5\.0|0\.8\.1)\r?\n?$/.exec(raw.stdout)?.[1];
+    if (version === "0.5.0" || version === "0.8.1") return { dialect: version };
   }
-  return [run.stderr, ...notes].filter(Boolean).join("\n");
+  const reason = raw.spawnFailure
+    ? "could not start"
+    : raw.timedOut
+      ? "timed out"
+      : "failed or unsupported";
+  return { error: `Bombadil --version ${reason}. ${guidance}` };
 }
 
-// Normalize after collecting the artifact. Only validated target evidence may reach the
-// classifier's trace channel, never receipt bytes or prose. A definite spawn failure means
-// the mutating step never started; a lost reply after start is indeterminate.
-function finishAttempt(
-  run: BoundedBombadilRun,
-  durationMs: number,
-  trace?: ReturnType<typeof traceEvidence>,
-): BombadilAttempt {
-  const { raw } = run;
+type RunInput =
+  | BombadilRunInput
+  | { targetCommand: string[]; durationMs: number; env?: NodeJS.ProcessEnv };
+
+function actionArguments(dialect: BombadilDialect, input: RunInput) {
+  const modern = dialect === "0.8.1";
+  const web = "origin" in input;
+  const options = web ? (input.options ?? {}) : {};
+  const replay = Boolean(options.reproduceTracePath);
+  const command = web ? (options.command ?? "test") : "terminal";
+  const args = web ? (modern ? ["browser", command] : [command]) : ["terminal", "test"];
+  if (
+    !Number.isSafeInteger(input.durationMs) ||
+    input.durationMs <= 0 ||
+    input.durationMs > 2147478647 ||
+    (modern && !replay && input.durationMs < 1000)
+  ) {
+    throw new Error("Use a bounded Bombadil duration (at least 1s for 0.8.1 exploration).");
+  }
+  if (web) checkWebOptions(input.origin, options);
+  const outputPath = modern ? outputFile(options.outputPath, input.env) : options.outputPath;
+  if (web) appendBombadilOptionArgs(args, { ...options, outputPath });
+  else if (outputPath) args.push("--output-path", outputPath);
+  if (!replay) {
+    if (modern) args.push("--time-limit", `${Math.floor(input.durationMs / 1000)}s`);
+    if (web || modern) args.push("--exit-on-violation");
+  }
+  if (!web) args.push("--", ...input.targetCommand);
+  else {
+    if (command === "test") {
+      if (options.headless !== false) args.push("--headless");
+      if (options.noSandbox) args.push("--no-sandbox");
+    } else if (options.remoteDebugger) {
+      args.push("--remote-debugger", options.remoteDebugger);
+      if (options.createTarget) args.push("--create-target");
+    }
+    args.push(input.origin);
+  }
+  // Native exploration ends first. Allow bounded startup and trace flush outside it.
+  const timeoutMs = input.durationMs + (modern && !replay ? 5000 : 0);
+  return { command, args, timeoutMs, outputPath, replay };
+}
+
+// Probe and decoder output never settle the mutation receipt. Only the single action
+// and fresh artifact can do so. Use exactly the provider selected for this attempt.
+async function attempt(
+  input: RunInput,
+): Promise<BombadilAttempt & { usedDefaultSpecification: boolean }> {
+  const env = { ...(input.env ?? process.env) };
+  const resolution = bombadilAdapter.resolve(env);
+  const { binaryPath, provider: binaryProvider, resolutionNotes } = resolution;
+  const { durationMs } = input;
+  const details = { binaryPath, binaryProvider, resolutionNotes, durationMs };
+  const refuse = (message: string) => ({
+    ...details,
+    command: [],
+    elapsedMs: 0,
+    exitCode: null,
+    signal: null,
+    stdout: "",
+    stderr: [message, ...resolutionNotes].join("\n"),
+    status: "runtime_error" as const,
+    spawnFailed: true,
+    ranEvidence: false,
+    timedOut: false,
+    usedDefaultSpecification: false,
+    outcome: bombadilAdapter.normalize({
+      source: "bombadil",
+      spawnFailure: message,
+      exitCode: null,
+      stdout: "",
+      stderr: "",
+    }),
+  });
+  const compatibility = await checkBombadilDialect(resolution, env);
+  if ("error" in compatibility) return refuse(compatibility.error);
+  const { dialect } = compatibility;
+  let plan: ReturnType<typeof actionArguments>;
+  try {
+    plan = actionArguments(dialect, input);
+  } catch (error) {
+    return refuse(
+      error instanceof Error && !("code" in error)
+        ? error.message
+        : "Check Bombadil output file and parent directory permissions.",
+    );
+  }
+  const { outputPath, replay } = plan;
+  const modern = dialect === "0.8.1";
+  const origin = "origin" in input ? input.origin : undefined;
+  const prior = modern ? undefined : priorTrace(outputPath);
+  const startedAt = Date.now();
+  const { raw, invocation } = await invoke(
+    resolution,
+    env,
+    plan.command,
+    plan.args,
+    plan.timeoutMs,
+  );
   const spawnFailed = Boolean(raw.spawnFailure);
-  const ranEvidence = run.ranOutput || (trace?.traceBytes ?? 0) > 0;
-  const violationEvidence = raw.exitCode === 2 && trace?.observed === "violation";
-  const observed = violationEvidence || (raw.exitCode === 0 && trace?.observed === "clean");
   const timedOut = Boolean(raw.timedOut);
+  const combined = [raw.stdout, raw.stderr].join("\n").trim();
+  const normalExit =
+    !timedOut &&
+    !raw.signal &&
+    !spawnFailed &&
+    !replay &&
+    (raw.exitCode === 0 || raw.exitCode === 2);
+  let trace: TraceEvidence = {};
+  if (modern && outputPath && !spawnFailed) {
+    const decode = async () =>
+      (await invoke(resolution, env, "trace", ["trace", "--json", outputPath], 5000)).raw;
+    trace = await binaryEvidence(outputPath, startedAt, origin, normalExit ? decode : undefined);
+  } else if (!modern && origin && !replay) {
+    trace = traceEvidence(outputPath ?? extractTracePath(combined), startedAt, origin, prior);
+  }
+  const ranEvidence = Boolean(combined) || (trace.traceBytes ?? 0) > 0;
+  const violationEvidence = normalExit && raw.exitCode === 2 && trace.observed === "violation";
+  const observed =
+    violationEvidence || (normalExit && raw.exitCode === 0 && trace.observed === "clean");
+  function diagnostic(): BombadilAttempt["diagnostic"] {
+    if (!modern || observed) return;
+    if (timedOut) return "watchdog";
+    if (replay) return "replay";
+    if (!normalExit) return "runtime_error";
+    if (!trace.traceSummary) return "invalid_trace";
+    if (raw.exitCode === 0 && !trace.observed) return "no_action";
+    return "exit_trace_mismatch";
+  }
+  // 0.8.1 logs can include target data, headers and reproduce commands. Keep only facts.
+
+  const stdout = modern ? "" : raw.stdout.trim();
+  const stderr = modern ? "" : raw.stderr.trim();
+  const command = modern
+    ? invocation.display.map((value, i, args) =>
+        args[i - 1] === "--header" ? "[redacted]" : value,
+      )
+    : invocation.display;
   return {
+    ...details,
+    dialect,
+    diagnostic: diagnostic(),
+    command,
+    elapsedMs: raw.durationMs ?? 0,
+    exitCode: raw.exitCode,
+    signal: (raw.signal ?? null) as NodeJS.Signals | null,
+    stdout,
+    stderr: [raw.spawnFailure ?? stderr, ...resolutionNotes].filter(Boolean).join("\n"),
+    timedOut,
+    spawnFailed,
+    ranEvidence,
+    usedDefaultSpecification: /using default specification/i.test(combined),
+    ...(trace.tracePath ? { tracePath: trace.tracePath } : {}),
+    ...(trace.traceBytes !== undefined ? { traceBytes: trace.traceBytes } : {}),
+    ...(trace.traceSummary ? { traceSummary: trace.traceSummary } : {}),
     status: deriveBombadilStatus({
       spawnFailed,
       ranEvidence,
@@ -401,101 +398,28 @@ function finishAttempt(
     }),
     outcome: bombadilAdapter.normalize({
       ...raw,
+      stdout,
+      stderr,
       ...(spawnFailed ? {} : { effect: "mutating" }),
-      ...(observed ? { trace: { path: trace?.tracePath, bytes: trace?.traceBytes } } : {}),
+      ...(observed ? { trace: { path: trace.tracePath, bytes: trace.traceBytes } } : {}),
     }),
-    binaryPath: run.resolution.binaryPath,
-    binaryProvider: run.resolution.provider,
-    resolutionNotes: run.resolution.resolutionNotes,
-    command: run.command,
-    durationMs,
-    elapsedMs: run.raw.durationMs ?? 0,
-    exitCode: run.raw.exitCode,
-    signal: (run.raw.signal ?? null) as NodeJS.Signals | null,
-    stdout: run.raw.spawnFailure ? "" : run.stdout,
-    stderr: renderBombadilStderr(run),
-    timedOut,
-    spawnFailed,
-    ranEvidence,
   };
 }
 
 export async function runBombadil(input: BombadilRunInput): Promise<BombadilRunResult> {
-  const options = input.options ?? {};
-  const prior = priorTrace(options.outputPath);
-  const startedAt = Date.now();
-  const bombadilCommand = options.command ?? "test";
-  const args: string[] = [bombadilCommand];
-  appendBombadilOptionArgs(args, options);
-
-  if (!options.reproduceTracePath) {
-    args.push("--exit-on-violation");
-  }
-
-  if (bombadilCommand === "test") {
-    if (options.headless !== false) {
-      args.push("--headless");
-    }
-    if (options.noSandbox) {
-      args.push("--no-sandbox");
-    }
-  } else {
-    if (options.remoteDebugger) {
-      args.push("--remote-debugger", options.remoteDebugger);
-    }
-    if (options.createTarget) {
-      args.push("--create-target");
-    }
-  }
-
-  args.push(input.origin);
-
-  const run = await runBoundedBombadilProcess({
-    stepId: `bombadil.${bombadilCommand}`,
-    command: bombadilCommand,
-    args,
-    subject: input.origin,
-    ...(input.env ? { env: input.env } : {}),
-    durationMs: input.durationMs,
-  });
-
-  // A replay input is not the output of this attempt. Reproduction also omits
-  // --exit-on-violation, so it cannot use the ordinary test's exit contract.
-  const trace = traceEvidence(
-    options.reproduceTracePath
-      ? undefined
-      : (options.outputPath ?? extractTracePath(run.combinedOutput)),
-    startedAt,
-    input.origin,
-    prior,
-  );
-  return {
-    ...finishAttempt(run, input.durationMs, trace),
-    origin: input.origin,
-    ...(trace.tracePath ? { tracePath: trace.tracePath } : {}),
-    ...(trace.traceBytes === undefined ? {} : { traceBytes: trace.traceBytes }),
-    usedDefaultSpecification: /using default specification/i.test(run.combinedOutput),
-  };
+  return { ...(await attempt(input)), origin: input.origin };
 }
 
 export async function runBombadilTerminalTest(
   input: BombadilTerminalRunInput,
 ): Promise<BombadilTerminalRunResult> {
   const targetCommand = [input.target.command, ...(input.target.args ?? [])];
-  if (targetCommand.some((part) => part.trim().length === 0)) {
+  if (targetCommand.some((part) => !part.trim()))
     throw new Error("Bombadil terminal target command and args must be non-empty strings.");
-  }
-
-  const args = ["terminal", "test", "--", ...targetCommand];
-  const run = await runBoundedBombadilProcess({
-    stepId: "bombadil.terminal",
-    command: "terminal",
-    args,
-    subject: targetCommand.join(" "),
-    ...(input.env ? { env: input.env } : {}),
+  const { usedDefaultSpecification: _, ...result } = await attempt({
+    targetCommand,
     durationMs: input.durationMs,
+    env: input.env,
   });
-
-  // No trace or typed violation channel: terminal output is receipt evidence only (S3).
-  return { ...finishAttempt(run, input.durationMs), targetCommand };
+  return { ...result, targetCommand };
 }

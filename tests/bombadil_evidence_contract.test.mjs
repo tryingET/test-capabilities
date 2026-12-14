@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
-import { legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
+import { legacyScript, legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { executeTestOperation } = await importRuntimeModule("index.js");
@@ -30,7 +30,9 @@ async function run(t, type, script, { mixed, missing, timeout, denied, pair, old
   const traceFile = `${binary}.jsonl`;
   if (old) writeFileSync(traceFile, "previous attempt\n");
   if (!missing) {
-    writeFileSync(binary, `#!/bin/sh\nset -e\nTRACE_PATH="$0.jsonl"\n${script}\n`, { mode: 0o755 });
+    writeFileSync(binary, legacyScript(`#!/bin/sh\nset -e\nTRACE_PATH="$0.jsonl"\n${script}\n`), {
+      mode: 0o755,
+    });
   }
   writeFileSync(
     config,

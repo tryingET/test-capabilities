@@ -38,7 +38,7 @@ See [docs/project/vision.md](https://github.com/tryingET/test-capabilities/blob/
 | [docs/TEST-CAPABILITIES-FRAMEWORK.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/TEST-CAPABILITIES-FRAMEWORK.md) | TEST-CAPABILITIES autonomous testing framework |
 | [docs/LLM-TESTING-GUIDE.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/LLM-TESTING-GUIDE.md) | Guide for LLM-driven testing |
 | [docs/DECISION-MATRIX.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/DECISION-MATRIX.md) | Tool selection decision matrix |
-| [docs/adoption/](https://github.com/tryingET/test-capabilities/tree/v0.4.0/docs/adoption) | Greenfield, brownfield, minimal first-run, and Bombadil 0.5 adoption guides |
+| [docs/adoption/](https://github.com/tryingET/test-capabilities/tree/v0.4.0/docs/adoption) | Greenfield, brownfield, minimal first-run, and Bombadil adoption guides |
 | [docs/dev/ts-quality-screening.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/dev/ts-quality-screening.md) | Repo-local deterministic screening proof path via `ts-quality` |
 | [docs/npm-publishing-checklist.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/npm-publishing-checklist.md) | Public npm release readiness checklist |
 | [docs/releases/release-workflow.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/releases/release-workflow.md) | GitHub Release → npm Trusted Publishing workflow |
@@ -76,7 +76,9 @@ That registry owns the supported routes, their input schemas, their executors, a
 For Surf-backed web exploration, the runtime is the upstream [nicobailon/surf-cli](https://github.com/nicobailon/surf-cli) CLI (`surf`, v2.20.0 or later), which carries typed page readiness (`wait.ready`/`page.readiness`), owned-tab extraction (`extract`) and `frame.diagnose` upstream (v2.18.0 needed the `feat/site-independent-mechanisms` branch for them). The supported orchestrator resolves it through `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, probes `surf --version` and `surf --help-full`, and refuses to explore with a build that lacks `wait.ready` or `extract` instead of degrading silently. The retired `surf-go` fork is not supported: `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed with a retirement message. `surf explore` opens its own tab (`tab.new`), gates it with `wait.ready` (login, challenge, not-found, error and timeout states refuse the page with the surf error code), runs explicit browser-state/DOM probes through `js`, extracts same-origin links through `extract` for bounded `--depth` exploration from 1-3, closes the tab, and reports graded user-flow coverage from verified probe counts; empty output, non-JSON output, and probe results without a matching browser-state URL fail closed as unverified coverage. The `SURF_SOCKET` environment variable is passed through to the surf CLI unchanged.
 For Bombadil-backed web exploration, the supported orchestrator resolves the binary through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`.
 A Bombadil-compatible source checkout only overrides the parked repo-local fallback once it has a built `target/release/bombadil` or `target/debug/bombadil`; upstream Bombadil 0.5 centralizes builds and no longer requires `esbuild`, though local source builds may still need project-specific prerequisites such as `trunk` or the project Nix shell.
-Bombadil 0.5 request headers, trace output paths, trace reproduction, viewport/instrumentation/permission knobs, and `test-external` debugger settings are exposed through `agents.<name>.bombadil` config. Bombadil's disabled-control skipping, quiescence timers, and dialog auto-accept behavior come from the resolved Bombadil binary itself. A bounded experimental `terminal-fuzzer` agent wraps `bombadil terminal test -- <command> [args...]` and emits normalized `observation.v1` runtime evidence whose subject is the resolved terminal command, without claiming production stability or autonomy.
+Bombadil 0.5.0 and 0.8.1 request headers, trace output paths, trace reproduction, viewport/instrumentation/permission knobs, and `test-external` debugger settings are exposed through `agents.<name>.bombadil` config. Bombadil's disabled-control skipping, quiescence timers, and dialog auto-accept behavior come from the resolved Bombadil binary itself. A bounded experimental `terminal-fuzzer` agent wraps `bombadil terminal test -- <command> [args...]` and emits normalized `observation.v1` runtime evidence whose subject is the resolved terminal command, without claiming production stability or autonomy.
+
+Only exact `bombadil 0.5.0` and `bombadil 0.8.1` version replies are supported. `doctor` checks an explicitly selected binary or built checkout without testing a target. Before exploration the adapter checks `--version` once, never retries the action with another syntax and refuses unknown replies. With 0.8.1, omit `output_path` for a fresh private trace file. Exit 0 requires a decoded action after the initial state for a clean observation; exit 2 requires a matching final structured violation. An exit 1 trace header is not a property failure.
 
 **An applied fuzz receipt is not a pass.** Output can consume the attempt without observing the target. For legacy Bombadil 0.5.0, a browser property finding needs a fresh, same-origin trace with a supported violation and the corresponding exit code. Terminal output alone never proves a target property. Neither fuzzer supplies an edge-case denominator: coverage stays **unmeasured** unless another sensor measures it. A fuzzer alone cannot verify the run (CLI exit 1).
 
@@ -306,7 +308,7 @@ The runtime diagnostic corpus is intentionally narrower than the fixture corpus:
 
 ## Bombadil richer smoke fixture
 
-To run a richer local Bombadil regression against a deterministic multi-control fixture, use:
+In a disposable loopback-only environment with a fresh browser profile, sandbox enabled and a trusted external 0.8.1 release selected via `TEST_CAPABILITIES_BOMBADIL_BIN`, run:
 
 ```bash
 npm run bombadil:smoke
@@ -314,8 +316,8 @@ npm run bombadil:smoke
 
 What it does:
 - serves `examples/bombadil-rich/site/` on a temporary local port
-- runs Bombadil directly and expects trace artifacts under a temporary output directory
-- runs `test-capabilities test --quick` with a Bombadil-backed config against the same local fixture
+- requires decoded actions through the production adapter, not merely a trace file
+- checks the same fixture via `test-capabilities test --quick --json`: one applied receipt and a clean action observation **without** a verified suite (unmeasured coverage, expected CLI exit 1). The smoke itself exits 0 only when its checks hold.
 
 Useful options:
 
@@ -329,7 +331,7 @@ bash ./scripts/bombadil-rich-smoke.sh --direct-only
 # Run only the TEST-CAPABILITIES wrapper phase
 bash ./scripts/bombadil-rich-smoke.sh --tc-only
 
-# Keep the generated fixture/output directory for inspection
+# Keep sensitive local traces for private inspection only
 bash ./scripts/bombadil-rich-smoke.sh --keep-temp
 ```
 

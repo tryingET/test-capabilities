@@ -66,7 +66,7 @@ export interface AgentRefusalShape {
 
 export const BOMBADIL_RUNTIME_RECOMMENDATION = {
   web: "Ensure Bombadil is available through TEST_CAPABILITIES_BOMBADIL_BIN, a built TEST_CAPABILITIES_BOMBADIL_REPO/workspace contrib checkout, repo-local external/bombadil, or bombadil on PATH, then re-run the suite.",
-  cli: "Ensure Bombadil 0.5+ is available and the terminal target is safe, deterministic, and bounded before relying on this experimental signal. A non-zero exit from the terminal runner is not attributed to a property violation: it writes no trace and passes no --exit-on-violation, so nothing distinguishes a violation from a crash.",
+  cli: "Use Bombadil 0.5.0 or 0.8.1 and a safe bounded terminal target. Only 0.8.1 supports terminal trace evidence; a non-zero exit alone is not attributed to a property violation.",
 } as const;
 
 /**

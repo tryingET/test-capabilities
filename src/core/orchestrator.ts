@@ -1624,7 +1624,7 @@ function normalizeKnownAgentResult(
     const summary =
       result.findings[0]?.description ??
       (observed
-        ? "Bombadil recorded a browser state without a reported violation."
+        ? "Bombadil recorded a target state without a reported violation."
         : outcome?.basis === "indeterminate"
           ? "Bombadil stopped without a conclusive result."
           : "Bombadil produced no usable target evidence.");

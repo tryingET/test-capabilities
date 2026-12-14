@@ -38,3 +38,11 @@ export function legacyTrace({ violation = false, ...overrides } = {}) {
 export function writeTrace(row, destination = '"$TRACE_PATH"') {
   return `cat > ${destination} <<EOF\n${row}\nEOF`;
 }
+
+/** Identify the fixture without executing its simulated action. */
+export function legacyScript(script) {
+  return script.replace(
+    /^#![^\n]*\n/,
+    `$&if [ "$#" = 1 ] && [ "$1" = --version ]; then echo 'bombadil 0.5.0'; exit 0; fi\n`,
+  );
+}

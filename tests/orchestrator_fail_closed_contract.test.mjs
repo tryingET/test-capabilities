@@ -5,7 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { createFakeSurf, readyPages, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
-import { legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
+import { legacyScript, legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { TestCapabilitiesOrchestrator } = await importRuntimeModule("index.js");
@@ -26,9 +26,13 @@ const ALLOW_EXAMPLE = { mutation: { allowOrigins: ["https://example.com"] } };
 function withFakeBombadil(script) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-"));
   const bombadilPath = path.join(dir, "bombadil");
-  writeFileSync(bombadilPath, `#!/bin/sh\nTRACE_PATH=${dir}/trace-$$.jsonl\n${script}\n`, {
-    mode: 0o755,
-  });
+  writeFileSync(
+    bombadilPath,
+    legacyScript(`#!/bin/sh\nTRACE_PATH=${dir}/trace-$$.jsonl\n${script}\n`),
+    {
+      mode: 0o755,
+    },
+  );
 
   return {
     path: bombadilPath,

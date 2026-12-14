@@ -77,6 +77,16 @@ function summarizeBombadilEvidence(evidence: FuzzAttempt): string[] {
   const renderedEvidence: string[] = [
     `binary: ${evidence.binaryPath}`,
     `provider: ${evidence.binaryProvider}`,
+    ...(evidence.dialect ? [`dialect: ${evidence.dialect}`] : []),
+    ...(evidence.diagnostic
+      ? [`${evidence.diagnostic}: exit=${evidence.exitCode} bytes=${evidence.traceBytes ?? 0}`]
+      : []),
+    ...(evidence.traceSummary
+      ? [
+          `decoded: states=${evidence.traceSummary.states} actions=${evidence.traceSummary.actions} violations=${evidence.traceSummary.violations}`,
+        ]
+      : []),
+    ...(evidence.spawnFailed ? [evidence.stderr] : []),
   ];
 
   if ("usedDefaultSpecification" in evidence && evidence.usedDefaultSpecification) {
@@ -205,7 +215,7 @@ function fuzzResult(
   if (result.status === "completed" || result.status === "budget_exhausted") {
     return { ...base, sensorEvidence: evidence };
   }
-  const violation = component === "web" && result.status === "violation";
+  const violation = result.status === "violation";
   return {
     ...base,
     failureClass: violation ? "property_violation" : "component_failure_surface",
@@ -221,7 +231,7 @@ function fuzzResult(
         evidence,
         outcome: result.outcome,
         recommendation: violation
-          ? "Inspect the Bombadil trace and the violated browser property before relying on this target."
+          ? "Inspect the Bombadil trace and the violated property before relying on this target."
           : BOMBADIL_RUNTIME_RECOMMENDATION[component],
         timestamp: new Date(),
       },

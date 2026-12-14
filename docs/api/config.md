@@ -234,17 +234,19 @@ Bombadil-specific fields under `agents.<name>.bombadil`:
 | Field | Type | Notes |
 |-------|------|-------|
 | `command` | `test | test-external` | Defaults to `test`; `test-external` is for externally managed browser targets |
-| `output_path` / `outputPath` | string | Passed to Bombadil `--output-path` so traces/screenshots are saved for `bombadil inspect` |
-| `headers` | object | Passed as repeated Bombadil 0.5 `--header KEY=VALUE` request headers |
-| `reproduce_trace` / `reproduceTrace` | string | Passed as Bombadil 0.5 `--reproduce`; omits `--exit-on-violation` because reproduction is mutually exclusive with it |
+| `output_path` / `outputPath` | string | 0.5.0 trace directory; 0.8.1 requires a new file under an existing private directory (omit for a private temporary file) |
+| `headers` | object | Passed as repeated `--header KEY=VALUE` request headers |
+| `reproduce_trace` / `reproduceTrace` | string | `--reproduce` takes a matching trace file; omits `--exit-on-violation` and `--time-limit`, retains watchdog; not fresh proof |
 | `width` / `height` | positive integer | Browser viewport size |
 | `device_scale_factor` / `deviceScaleFactor` | positive number | Browser viewport scale |
 | `instrument_javascript` / `instrumentJavaScript` | `files|inline`[] | Passed as Bombadil `--instrument-javascript` |
 | `chrome_grant_permissions` / `chromeGrantPermissions` | string[] | Passed as Bombadil `--chrome-grant-permissions` |
 | `headless` | boolean | Defaults to true for `command: test`; set false for a visible browser |
 | `noSandbox` | boolean | Passed as Bombadil `--no-sandbox` for `command: test` |
-| `remote_debugger` / `remoteDebugger` | URL string | Passed as `--remote-debugger` for `command: test-external` |
+| `remote_debugger` / `remoteDebugger` | URL string | Required HTTP(S) URL for `test-external` only; omit `headless` and `noSandbox` in that mode |
 | `create_target` / `createTarget` | boolean | Passed as `--create-target` for `command: test-external` |
+
+Exact `--version` support: 0.5.0 (legacy `test` or `test-external`, JSONL) and 0.8.1 (`browser test` or `browser test-external`, binary). Both support `terminal test`, but only 0.8.1 supports terminal trace observations. For 0.8.1 exploration choose a duration of at least one second; the native limit rounds down to whole seconds and a separate process watchdog allows startup and flushing. See [trace evidence and exit codes](../adoption/bombadil-0.5-how-to.md#reading-the-result).
 
 Terminal-fuzzer-specific fields under `agents.<name>.terminal`:
 

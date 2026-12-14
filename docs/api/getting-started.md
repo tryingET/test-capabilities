@@ -126,10 +126,11 @@ Only `explore` is currently supported through the CLI wrapper.
 If you want a deterministic local Bombadil regression check instead of pointing at a live app immediately, run:
 
 ```bash
-npm run bombadil:smoke
+# Trusted external 0.8.1, disposable loopback-only browser environment
+TEST_CAPABILITIES_BOMBADIL_BIN=/path/to/bombadil npm run bombadil:smoke
 ```
 
-This serves the checked-in fixture under `examples/bombadil-rich/site/`, runs Bombadil directly, then runs the TEST-CAPABILITIES Bombadil-backed wrapper against the same fixture.
+This serves the checked-in fixture under `examples/bombadil-rich/site/`, requires decoded actions through the 0.8.1 adapter, then runs the TEST-CAPABILITIES Bombadil-backed wrapper against the same fixture.
 
 ---
 

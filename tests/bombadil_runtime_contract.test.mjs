@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const {
@@ -14,7 +15,7 @@ const {
 
 function writeExecutable(filePath, script = "#!/bin/sh\nexit 0\n") {
   mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, script, { mode: 0o755 });
+  writeFileSync(filePath, legacyScript(script), { mode: 0o755 });
 }
 
 test("resolveBombadilBinary is the path of the resolution, nothing more", () => {

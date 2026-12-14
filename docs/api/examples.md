@@ -127,7 +127,9 @@ version: '2.0'
 name: 'Bombadil Web Exploration'
 
 targets:
-  web: 'https://example.com'
+  web: 'http://127.0.0.1:3000'
+mutation:
+  allow_origins: ['http://127.0.0.1:3000']
 
 agents:
   web:
@@ -136,7 +138,7 @@ agents:
     intensity: normal
     duration: 10s
     bombadil:
-      output_path: .tmp/bombadil-traces/smoke
+      # Leave output_path unset for a private 0.8.1 trace file.
       headers:
         X-Test-Suite: smoke
       instrument_javascript: [files, inline]
@@ -156,14 +158,14 @@ chaos:
 
 ```bash
 TEST_CAPABILITIES_BOMBADIL_BIN=/path/to/bombadil \
-  test-capabilities test --config test-capabilities.yaml --target https://example.com --quick
+  test-capabilities test --config test-capabilities.yaml --target http://127.0.0.1:3000 --quick
 ```
 
-Or, if you have a source checkout:
+Run against a disposable fixture you own. A clean action observation alone leaves coverage unmeasured and the CLI exits 1 (unverified). For a built source checkout:
 
 ```bash
 TEST_CAPABILITIES_BOMBADIL_REPO=/path/to/bombadil-source \
-  test-capabilities test --config test-capabilities.yaml --target https://example.com --quick
+  test-capabilities test --config test-capabilities.yaml --target http://127.0.0.1:3000 --quick
 ```
 
 If you are running inside this repo checkout, the orchestrator can use a built Bombadil-compatible source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO` before falling back to repo-local `external/bombadil` and then `bombadil` on `PATH`.
@@ -179,11 +181,13 @@ agents:
       reproduce_trace: .tmp/bombadil-traces/smoke/trace.jsonl
 ```
 
-Trace reproduction omits `--exit-on-violation` because Bombadil treats those options as mutually exclusive.
+For 0.8.1 use a matching binary trace file instead. Replay omits `--exit-on-violation` and `--time-limit` and does not supply fresh evidence.
 
 For a richer deterministic local regression, use the checked-in fixture runner:
 
 ```bash
+# Trusted external 0.8.1, disposable loopback-only browser environment
+export TEST_CAPABILITIES_BOMBADIL_BIN=/path/to/bombadil
 npm run bombadil:smoke
 
 # Or call the script directly when you want narrower control
@@ -191,7 +195,7 @@ bash ./scripts/bombadil-rich-smoke.sh --direct-only
 bash ./scripts/bombadil-rich-smoke.sh --tc-only
 ```
 
-This serves `examples/bombadil-rich/site/` on a temporary local port, runs Bombadil directly against it, and then runs the TEST-CAPABILITIES Bombadil-backed wrapper on the same fixture.
+This serves `examples/bombadil-rich/site/` on a temporary local port, requires decoded actions through the 0.8.1 adapter against it, and then runs the TEST-CAPABILITIES Bombadil-backed wrapper on the same fixture.
 
 ---
 

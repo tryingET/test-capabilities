@@ -1,0 +1,13 @@
+[
+  "browser",
+  "test-external",
+  "--output-path",
+  "<fresh-file>",
+  "--time-limit",
+  "2s",
+  "--exit-on-violation",
+  "--remote-debugger",
+  "http://127.0.0.1:9122",
+  "--create-target",
+  "http://127.0.0.1:5182"
+]

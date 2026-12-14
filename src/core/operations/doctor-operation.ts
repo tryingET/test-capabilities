@@ -4,7 +4,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { probeCdpBrowser, resolveCdpEndpoint } from "../a11y-cdp.js";
-import { resolveBombadilBinaryResolution } from "../bombadil-runtime.js";
+import { checkBombadilDialect, resolveBombadilBinaryResolution } from "../bombadil-runtime.js";
 import type { EffectDeclaration } from "../effects.js";
 import type { MutationReceipt } from "../receipt-store.js";
 import type { RunContext } from "../run-context.js";
@@ -347,17 +347,26 @@ function checkOptionalSurf(env: NodeJS.ProcessEnv = process.env): DoctorCheck {
   return { ...warn(id, label, `${detail}; ${reasons.join("; ")}`), data };
 }
 
-function checkOptionalBombadil(env: NodeJS.ProcessEnv = process.env): DoctorCheck {
+async function checkOptionalBombadil(env: NodeJS.ProcessEnv = process.env): Promise<DoctorCheck> {
   const resolution = resolveBombadilBinaryResolution(env);
   const available = path.isAbsolute(resolution.binaryPath)
     ? existsSync(resolution.binaryPath)
     : hasExecutableOnPath(resolution.binaryPath, env);
 
   if (available) {
+    if (resolution.provider !== "explicit_bin" && resolution.provider !== "explicit_repo_build")
+      return warn(
+        "external.bombadil",
+        "Optional Bombadil runtime",
+        `resolved via ${resolution.provider}; version not checked. Set TEST_CAPABILITIES_BOMBADIL_BIN to probe compatibility (0.5.0 or 0.8.1).`,
+      );
+    const probe = await checkBombadilDialect(resolution, env);
+    if ("error" in probe)
+      return warn("external.bombadil", "Optional Bombadil runtime", probe.error);
     return pass(
       "external.bombadil",
       "Optional Bombadil runtime",
-      `resolved via ${resolution.provider}: ${resolution.binaryPath}`,
+      `Bombadil ${probe.dialect} via ${resolution.provider}: ${resolution.binaryPath}`,
       false,
     );
   }
@@ -480,7 +489,7 @@ async function runDoctorOperation(
     checkConfigShape(normalized, packageRoot),
     ...(targetCheck ? [targetCheck] : []),
     checkOptionalSurf(),
-    checkOptionalBombadil(),
+    await checkOptionalBombadil(),
     await checkOptionalA11yChannel(),
     await checkReceiptStore(context),
   ];
