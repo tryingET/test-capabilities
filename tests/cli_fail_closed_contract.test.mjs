@@ -295,14 +295,14 @@ test("CLI test command accepts URL overrides when surf is the supported web cons
   }
 });
 
-test("CLI test command accepts URL overrides when bombadil is the supported web consumer", () => {
+test("CLI test command accepts URL overrides without certifying a Bombadil timeout", () => {
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-cli-bombadil-"));
   const fakeBombadil = path.join(tempDir, "bombadil");
   const configPath = path.join(tempDir, "bombadil-config.yaml");
 
   writeFileSync(
     fakeBombadil,
-    "#!/bin/sh\necho 'using default specification' >&2\necho 'storing trace in /tmp/fake-bombadil-trace' >&2\ntrap '' TERM\nsleep 30\n",
+    "#!/bin/sh\necho 'using default specification' >&2\nprintf '%s\\n' \"$@\" > \"$0.argv\"\ntrap '' TERM\nexec sleep 30\n",
     { mode: 0o755 },
   );
   writeFileSync(
@@ -344,9 +344,13 @@ test("CLI test command accepts URL overrides when bombadil is the supported web 
       { TEST_CAPABILITIES_BOMBADIL_BIN: fakeBombadil },
     );
 
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.match(`${result.stdout}\n${result.stderr}`, /Health:\s+pass/);
-    assert.match(`${result.stdout}\n${result.stderr}`, /edge=100%/);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    assert.match(`${result.stdout}\n${result.stderr}`, /Health:\s+fail/);
+    assert.match(result.stdout, /edge=unmeasured overall=unmeasured/);
+    assert.equal(
+      readFileSync(`${fakeBombadil}.argv`, "utf8").trim().split("\n").at(-1),
+      "https://example.com",
+    );
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

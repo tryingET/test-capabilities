@@ -5,6 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { createFakeSurf, readyPages, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { TestCapabilitiesOrchestrator } = await importRuntimeModule("index.js");
@@ -20,16 +21,8 @@ process.env.TEST_CAPABILITIES_RECEIPTS_EPHEMERAL = "1";
 /** The operator's declaration that this suite's fuzzers may act on the fixture origin. */
 const ALLOW_EXAMPLE = { mutation: { allowOrigins: ["https://example.com"] } };
 
-// The fake writes the trace file it announces, exactly as Bombadil does: the trace is the typed
-// evidence the runtime reads for the run status (adjudication claim 46), so a fake that only
-// prints the line would not speak the tool's contract.
-//
-// One trace file *per invocation* (`$$` is the shell's pid), because the real tool names a fresh
-// trace for every run. Two concurrent agents share one binary through
-// TEST_CAPABILITIES_BOMBADIL_BIN, so a fixed name made them share one file, and `> file`
-// truncates before it writes: one agent could stat the other's truncated file, read zero trace
-// bytes and report `runtime_error` for a run that had produced a violation (slice S10, the flake
-// the S6, S8 and S9 notes recorded).
+// Use a per-invocation path: concurrent agents share the binary, not a trace. A shared file
+// can be truncated between writing it and observing it, hiding a real violation (slice S10).
 function withFakeBombadil(script) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-"));
   const bombadilPath = path.join(dir, "bombadil");
@@ -161,7 +154,7 @@ test("cli agent fails closed when the configured command does not exist", async 
 });
 
 test(
-  "terminal-fuzzer agent emits bounded observation.v1 terminal evidence",
+  "terminal-fuzzer agent reports an observation.v1 attempt without proof",
   { concurrency: false },
   async () => {
     const fake = withFakeBombadil(`
@@ -195,9 +188,10 @@ test(
         },
       }).run();
 
-      assert.equal(result.passed, true);
+      assert.equal(result.passed, false);
+      assert.equal(result.determination.value, "unverified");
       assert.equal(result.findings.length, 0);
-      assert.equal(result.coverage.overall, 100);
+      assert.equal(result.coverage.status, "unmeasured");
       assert.equal(result.observations.length, 1);
       assert.equal(result.observations[0].protocol, "observation.v1");
       assert.equal(result.observations[0].kind, "runtime");
@@ -249,7 +243,8 @@ test(
         },
       }).run();
 
-      assert.equal(result.passed, true);
+      assert.equal(result.passed, false);
+      assert.equal(result.determination.value, "unverified");
       assert.equal(result.observations.length, 1);
       assert.equal(result.observations[0].subject, process.execPath);
       assert.doesNotMatch(result.observations[0].subject, /--version/);
@@ -299,7 +294,8 @@ test(
         },
       }).run();
 
-      assert.equal(result.passed, true);
+      assert.equal(result.passed, false);
+      assert.equal(result.determination.value, "unverified");
       assert.equal(result.observations.length, 1);
       assert.equal(result.observations[0].subject, process.execPath);
       assert.notEqual(result.observations[0].subject, "targets.cli");
@@ -340,7 +336,7 @@ test("terminal-fuzzer agent fails closed when no CLI target or terminal command 
 });
 
 test(
-  "bombadil agent treats the duration budget as a bounded success when no violation is surfaced",
+  "bombadil agent does not certify a target when the budget expires",
   { concurrency: false },
   async () => {
     const fake = withFakeBombadil(`
@@ -356,7 +352,7 @@ test(
     try {
       const result = await new TestCapabilitiesOrchestrator({
         version: "2.0",
-        name: "Bombadil Budget Success",
+        name: "Bombadil Budget Expiry",
         targets: { web: "https://example.com" },
         ...ALLOW_EXAMPLE,
         agents: {
@@ -377,15 +373,15 @@ test(
         chaos: { enabled: false },
       }).run();
 
-      assert.equal(result.passed, true);
+      assert.equal(result.passed, false);
       assert.equal(result.findings.length, 0);
-      assert.equal(result.coverage.edgeCases, 100);
-      assert.equal(result.coverage.overall, 100);
-      assert.deepEqual(result.coverage.measuredDimensions, ["edgeCases"]);
+      assert.equal(result.determination.value, "indeterminate");
+      assert.equal(result.coverage.status, "unmeasured");
+      assert.deepEqual(result.coverage.measuredDimensions, []);
       assert.equal(result.observations.length, 1);
       assert.equal(result.observations[0].protocol, "observation.v1");
       assert.equal(result.observations[0].kind, "property");
-      assert.equal(result.observations[0].status, "passed");
+      assert.equal(result.observations[0].status, "skipped");
     } finally {
       if (previousBinary === undefined) {
         delete process.env.TEST_CAPABILITIES_BOMBADIL_BIN;
@@ -403,7 +399,7 @@ test(
   async () => {
     const fake = withFakeBombadil(`
       echo 'using default specification' >&2
-      echo '{}' > "$TRACE_PATH"
+      ${writeTrace(legacyTrace({ violation: true }))}
       echo "storing trace in $TRACE_PATH" >&2
       echo 'violation: invariant failed' >&2
       exit 2
@@ -452,7 +448,8 @@ test(
         })),
       );
       assert.equal(result.passed, false, evidence);
-      assert.equal(result.coverage.edgeCases, 100, evidence);
+      assert.equal(result.coverage.status, "unmeasured", evidence);
+      assert.deepEqual(result.coverage.measuredDimensions, [], evidence);
       assert.equal(
         result.findings.some((finding) =>
           /Bombadil found a property violation/.test(finding.description),
@@ -1708,7 +1705,7 @@ test(
       assert.equal(result.findings[0].id, "web-origin-not-allowed");
       assert.match(result.findings[0].description, /mutation\.allowOrigins/);
       assert.match(result.findings[0].evidence[0], /add 'https:\/\/example\.com'/);
-      assert.equal(result.coverage.edgeCases, 0);
+      assert.ok(result.coverage.unmeasuredDimensions.includes("edgeCases"));
       assert.equal(result.mutations, undefined, "a step that never ran writes no receipt");
       assert.deepEqual(fake.traces(), [], "the fake bombadil must not have been executed");
     } finally {

@@ -409,13 +409,13 @@ export class TestCapabilitiesOrchestrator {
     const coverage = this.calculateCoverage(agentResults);
     const outcomes = agentResults.flatMap((result) => result.outcomes ?? []);
     const expectations = agentResults.flatMap((result) => result.expectations ?? []);
+    const mutations = runContext.ledger.envelopeReceipts();
     const determination = determineRun(outcomes, {
+      unknownMutation: mutations.some((receipt) => receipt.outcome === "unknown"),
       expectations,
       blockingFindings: countBlockingFindings(correlatedFindings),
-      coverage: coverage.overall,
+      coverage: coverage.status === "unmeasured" ? undefined : coverage.overall,
     });
-
-    const mutations = runContext.ledger.envelopeReceipts();
 
     return {
       passed: determination.value === "verified",
@@ -1006,6 +1006,10 @@ function inferRootCauseClass(
     // travels on the finding either way, so a reader can disagree with the label.
     return "browser_coverage_gap";
   }
+  // A classified fuzzer's attribution is stronger than diagnostic words like
+  // "invariant" in its startup banner (also for the linked finding).
+  const attribution = observations.length === 1 && observations[0].semantics?.failureClass;
+  if (attribution) return attribution;
   const corpus = rootCauseCorpus(observations, findings);
   const hasCliContext =
     observations.some(
@@ -1614,66 +1618,36 @@ function normalizeKnownAgentResult(
     };
   }
 
-  if (agent instanceof BombadilAgent) {
+  if (agent instanceof BombadilAgent || agent instanceof TerminalFuzzerAgent) {
+    const web = agent instanceof BombadilAgent;
+    const observed = outcome?.basis === "evidence";
+    const summary =
+      result.findings[0]?.description ??
+      (observed
+        ? "Bombadil recorded a browser state without a reported violation."
+        : outcome?.basis === "indeterminate"
+          ? "Bombadil stopped without a conclusive result."
+          : "Bombadil produced no usable target evidence.");
     return {
       ...result,
       observations: [
         makeObservation({
           agent: agentName,
-          kind: "property",
-          status,
-          subject: targets.web ?? "targets.web",
-          summary: failed
-            ? "Bombadil exploration surfaced a blocking runtime or property finding."
-            : "Bounded Bombadil exploration completed without a surfaced violation.",
-          evidence: withOutcome(
-            evidence.length > 0
-              ? evidence
-              : ["bounded exploration completed without surfaced violation"],
-          ),
+          kind: web ? "property" : "runtime",
+          status: failed ? status : observed ? "passed" : "skipped",
+          subject:
+            result.observationSubject ??
+            (web ? (targets.web ?? "targets.web") : (targets.cli ?? "targets.cli")),
+          summary,
+          evidence: withOutcome(evidence),
           coverage: result.coverage,
           semantics: {
-            component: "web",
-            interpretation: failed
-              ? "Bombadil surfaced a property/runtime issue while exploring the web target."
-              : "Bombadil completed a bounded exploration budget without surfacing a violation.",
-            nextStep: failed
-              ? "Review Bombadil trace evidence before treating UI behavior as stable."
-              : "Pair this property signal with user-flow coverage for the web surface.",
-          },
-          findingIds,
-          ...typed,
-        }),
-      ],
-    };
-  }
-
-  if (agent instanceof TerminalFuzzerAgent) {
-    return {
-      ...result,
-      observations: [
-        makeObservation({
-          agent: agentName,
-          kind: "runtime",
-          status,
-          subject: result.observationSubject ?? targets.cli ?? "targets.cli",
-          summary: failed
-            ? "Bombadil terminal fuzzer surfaced a blocking runtime or terminal finding."
-            : "Bounded Bombadil terminal fuzzer completed without a surfaced violation.",
-          evidence: withOutcome(
-            evidence.length > 0
-              ? evidence
-              : ["bombadil terminal test completed without surfaced violation"],
-          ),
-          coverage: result.coverage,
-          semantics: {
-            component: "cli",
-            interpretation: failed
-              ? "Bombadil terminal fuzzing could not establish a stable terminal interaction signal."
-              : "Bombadil terminal fuzzing completed a bounded terminal-interaction budget.",
-            nextStep: failed
-              ? "Review Bombadil terminal evidence before relying on terminal UI behavior."
-              : "Treat this as a bounded terminal smoke/fuzz signal, not production autonomy proof.",
+            component: web ? "web" : "cli",
+            interpretation: `${summary} Edge-case coverage is unmeasured by this agent.`,
+            ...(result.failureClass ? { failureClass: result.failureClass } : {}),
+            nextStep:
+              result.findings[0]?.recommendation ??
+              "Use an independent sensor to measure coverage.",
           },
           findingIds,
           ...typed,

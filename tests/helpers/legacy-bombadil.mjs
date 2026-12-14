@@ -1,0 +1,40 @@
+// v0.5.0 TraceEntry, not the trace dialect of later binaries. Stamp at write time: a
+// freshly copied old observation must not prove that the configured origin ran today.
+export function legacyTrace({ violation = false, ...overrides } = {}) {
+  const timestamp = "NOW_US";
+  const row = {
+    timestamp,
+    url: "https://example.com/landing",
+    hash_previous: null,
+    hash_current: 12,
+    action: null,
+    screenshot: "screen.png",
+    snapshots: [],
+    violations: violation
+      ? [
+          {
+            name: "invariant",
+            violation: { False: { time: timestamp, condition: "ok", snapshots: [] } },
+          },
+        ]
+      : [],
+    resources: {
+      js_heap_used: 100,
+      js_heap_total: 250,
+      dom_nodes: 18,
+      documents: 1,
+      js_event_listeners: 2,
+      layout_objects: 8,
+      timestamp: 1,
+      thread_time: 2,
+      task_duration: 0,
+      script_duration: 0,
+    },
+    ...overrides,
+  };
+  return JSON.stringify(row).replaceAll('"NOW_US"', "$(date +%s%6N)");
+}
+
+export function writeTrace(row, destination = '"$TRACE_PATH"') {
+  return `cat > ${destination} <<EOF\n${row}\nEOF`;
+}

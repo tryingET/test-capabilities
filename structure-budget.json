@@ -3,7 +3,7 @@
   "default_max_lines": 700,
   "exceptions": {
     "src/core/operations/surf-explore-operation.ts": 1047,
-    "src/core/orchestrator.ts": 1722,
+    "src/core/orchestrator.ts": 1696,
     "src/healing/self-healing.ts": 1193,
     "src/core/surf-session.ts": 724
   },

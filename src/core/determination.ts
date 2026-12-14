@@ -67,8 +67,10 @@ export interface DeterminationContext {
   expectations?: readonly ExpectDeclaration[];
   /** findings with severity high or critical; a blocking finding without an outcome is legacy */
   blockingFindings?: number;
-  /** `coverage.overall`; 0 means no sensor measured anything */
+  /** `coverage.overall` when measured; absence is not a measured zero */
   coverage?: number;
+  /** The ledger could not account for a started mutation, even if its process exited. */
+  unknownMutation?: boolean;
 }
 
 /**
@@ -126,7 +128,7 @@ export function determineRun(
   const declarations = declarationSummary(context);
   const candidates: DeterminationValue[] = [];
 
-  if (bases.indeterminate > 0) {
+  if (bases.indeterminate > 0 || context.unknownMutation) {
     candidates.push("indeterminate");
   }
   if (bases.fault > 0 || blocking > 0) {
@@ -149,7 +151,12 @@ export function determineRun(
     value,
     basis: basisFor(value, bases),
     candidates: VALUE_PRECEDENCE.filter((candidate) => candidates.includes(candidate)),
-    reason: reasonFor(value, bases, { blocking, coverage, steps: outcomes.length, declarations }),
+    reason: reasonFor(value, bases, {
+      blocking,
+      coverage: context.coverage,
+      steps: outcomes.length,
+      declarations,
+    }),
   };
 }
 
@@ -170,7 +177,7 @@ function basisFor(value: DeterminationValue, bases: Record<OutcomeBasis, number>
 function reasonFor(
   value: DeterminationValue,
   bases: Record<OutcomeBasis, number>,
-  facts: { blocking: number; coverage: number; steps: number; declarations: string },
+  facts: { blocking: number; coverage?: number; steps: number; declarations: string },
 ): string {
   const stepSummary =
     facts.steps === 0
@@ -179,7 +186,8 @@ function reasonFor(
           .filter((basis) => bases[basis] > 0)
           .map((basis) => `${basis}:${bases[basis]}`)
           .join(" ")})`;
-  const tail = `${stepSummary}, ${facts.blocking} blocking finding(s), coverage ${facts.coverage}%.${facts.declarations}`;
+  const coverage = facts.coverage === undefined ? "unmeasured" : `${facts.coverage}%`;
+  const tail = `${stepSummary}, ${facts.blocking} blocking finding(s), coverage ${coverage}.${facts.declarations}`;
 
   switch (value) {
     case "indeterminate":
@@ -187,6 +195,8 @@ function reasonFor(
     case "failed":
       return `The run obtained evidence of a fault: ${tail}`;
     case "unverified":
+      if (bases.evidence > 0)
+        return `The run obtained insufficient evidence for verification: ${tail}`;
       return `The run obtained no evidence either way; this is not a claim that the target is broken: ${tail}`;
     default:
       return `Every classified step produced evidence and nothing blocked: ${tail}`;

@@ -25,7 +25,12 @@ import { defaultMutationOutcomeForError } from "../../effects.js";
 import { ElementUnreachable } from "../../frame-diagnosis.js";
 import type { FrameRootCause } from "../../frame-root-cause.js";
 import { renderFrameRootCauseEvidence } from "../../frame-root-cause.js";
-import type { CoverageReport, Finding, Observation } from "../../orchestrator.js";
+import type {
+  CoverageReport,
+  Finding,
+  Observation,
+  RootCauseFailureClass,
+} from "../../orchestrator.js";
 import type { ExpectDeclaration, ResultOutcome } from "../../result-classification.js";
 import type { RunContext } from "../../run-context.js";
 import { FrameworkError } from "../../runtime-contract.js";
@@ -46,6 +51,8 @@ export interface AgentResult {
   coverage: Partial<CoverageReport>;
   observations?: Observation[];
   observationSubject?: string;
+  /** Typed sensor attribution takes precedence over legacy diagnostic text. */
+  failureClass?: RootCauseFailureClass;
   /**
    * Every step this agent classified. The run determination is computed over these
    * (`determineRun`), so an agent that produces none is reported from the legacy signal
@@ -64,36 +71,23 @@ export interface TestAgent {
   execute(targets: Target, context: RunContext): Promise<AgentResult>;
 }
 
-function summarizeBombadilEvidence(
-  evidence: Pick<
-    Awaited<ReturnType<typeof runBombadil>>,
-    | "binaryPath"
-    | "binaryProvider"
-    | "resolutionNotes"
-    | "tracePath"
-    | "usedDefaultSpecification"
-    | "stderr"
-    | "stdout"
-    | "timedOut"
-    | "durationMs"
-  >,
-): string[] {
+type FuzzAttempt = BombadilRunResult | BombadilTerminalRunResult;
+
+function summarizeBombadilEvidence(evidence: FuzzAttempt): string[] {
   const renderedEvidence: string[] = [
     `binary: ${evidence.binaryPath}`,
     `provider: ${evidence.binaryProvider}`,
   ];
 
-  if (evidence.usedDefaultSpecification) {
+  if ("usedDefaultSpecification" in evidence && evidence.usedDefaultSpecification) {
     renderedEvidence.push("specification: default");
   }
 
   if (evidence.timedOut) {
-    renderedEvidence.push(
-      `bounded run finished after ${evidence.durationMs}ms without a surfaced violation`,
-    );
+    renderedEvidence.push(`budget exhausted after ${evidence.durationMs}ms; outcome indeterminate`);
   }
 
-  if (evidence.tracePath) {
+  if ("tracePath" in evidence && evidence.tracePath) {
     renderedEvidence.push(`trace: ${evidence.tracePath}`);
   }
 
@@ -187,79 +181,93 @@ export class BombadilAgent implements TestAgent {
         settle: (attempt) => settleBombadilAttempt(attempt.error, attempt.value),
       });
     } catch (error) {
-      return this.refusal(origin, error, attempted);
+      return fuzzRefusal(this.agentName, "web", origin, error, attempted);
     }
+    return fuzzResult(this.agentName, "web", origin, result);
+  }
+}
 
-    if (result.status === "completed" || result.status === "budget_exhausted") {
-      return {
-        findings: [],
-        coverage: { edgeCases: 100 },
-      };
-    }
+// Neither runner supplies an edge-case denominator. Even a proven violation is a
+// finding about one observation, not a percentage of the target exercised.
+function fuzzResult(
+  agent: string,
+  component: "web" | "cli",
+  subject: string,
+  result: FuzzAttempt,
+): AgentResult {
+  const evidence = summarizeBombadilEvidence(result);
+  const base: AgentResult = {
+    findings: [],
+    coverage: {},
+    observationSubject: subject,
+    outcomes: [result.outcome],
+  };
+  if (result.status === "completed" || result.status === "budget_exhausted") {
+    return { ...base, sensorEvidence: evidence };
+  }
+  const violation = component === "web" && result.status === "violation";
+  return {
+    ...base,
+    failureClass: violation ? "property_violation" : "component_failure_surface",
+    findings: [
+      {
+        id: agent + (violation ? "-property-violation" : "-runtime-failed"),
+        type: "bug",
+        severity: violation ? "high" : "critical",
+        component,
+        description: violation
+          ? `Bombadil found a property violation while exploring ${subject}`
+          : `Bombadil runtime could not complete against ${subject}`,
+        evidence,
+        outcome: result.outcome,
+        recommendation: violation
+          ? "Inspect the Bombadil trace and the violated browser property before relying on this target."
+          : BOMBADIL_RUNTIME_RECOMMENDATION[component],
+        timestamp: new Date(),
+      },
+    ],
+  };
+}
 
-    if (result.status === "violation") {
-      return {
-        findings: [
-          {
-            id: `${this.agentName}-property-violation`,
-            type: "bug",
-            severity: "high",
-            component: "web",
-            description: `Bombadil found a property violation while exploring ${origin}`,
-            evidence: summarizeBombadilEvidence(result),
-            recommendation:
-              "Review the Bombadil trace and logs, then fix or tighten the violated browser behavior before relying on this target.",
-            timestamp: new Date(),
-          },
+/** A refusal by the ledger, or a run that never reported: never a claim about the target. */
+function fuzzRefusal(
+  agent: string,
+  component: "web" | "cli",
+  subject: string,
+  error: unknown,
+  attempted?: FuzzAttempt,
+): AgentResult {
+  const shape = describeLedgerRefusal(component, subject, error);
+  // Don't attach a successful step to a subsequent failure writing its receipt.
+  const outcome =
+    attempted?.spawnFailed || shape.id === "outcome-unknown" ? attempted?.outcome : undefined;
+  return {
+    findings: [
+      {
+        id: `${agent}-${shape.id}`,
+        type: "bug",
+        severity: shape.severity,
+        component,
+        description: shape.description,
+        evidence: [
+          error instanceof Error ? error.message : String(error),
+          ...(attempted ? summarizeBombadilEvidence(attempted) : []),
         ],
-        coverage: { edgeCases: 100 },
-      };
-    }
-
-    return {
-      findings: [
-        {
-          id: `${this.agentName}-runtime-failed`,
-          type: "bug",
-          severity: "critical",
-          component: "web",
-          description: `Bombadil runtime could not complete against ${origin}`,
-          evidence: summarizeBombadilEvidence(result),
-          recommendation: BOMBADIL_RUNTIME_RECOMMENDATION.web,
-          timestamp: new Date(),
-        },
-      ],
-      coverage: { edgeCases: 0 },
-    };
-  }
-
-  /** A refusal by the ledger, or a run that never reported: never a claim about the target. */
-  private refusal(origin: string, error: unknown, attempted?: BombadilRunResult): AgentResult {
-    const shape = describeLedgerRefusal("web", origin, error);
-    return {
-      findings: [
-        {
-          id: `${this.agentName}-${shape.id}`,
-          type: "bug",
-          severity: shape.severity,
-          component: "web",
-          description: shape.description,
-          evidence: [
-            error instanceof Error ? error.message : String(error),
-            ...(attempted ? summarizeBombadilEvidence(attempted) : []),
-          ],
-          recommendation: shape.recommendation,
-          timestamp: new Date(),
-        },
-      ],
-      coverage: { edgeCases: 0 },
-    };
-  }
+        recommendation: shape.recommendation,
+        timestamp: new Date(),
+        ...(outcome ? { outcome } : {}),
+      },
+    ],
+    coverage: {},
+    failureClass: attempted?.spawnFailed ? "command_resolution" : "component_failure_surface",
+    observationSubject: subject,
+    ...(outcome ? { outcomes: [outcome] } : {}),
+  };
 }
 
 /**
  * What a bounded fuzz attempt means, from typed facts only (adjudication claim 46): a run that
- * left a trace or output did something to the target and is `applied` whatever its exit; a run
+ * left a trace or output is `applied` whatever its exit; a run
  * that left neither is `unknown`, because nothing says what it did.
  *
  * `applied` here means "this attempt is consumed", not "the effects are proven": output may be
@@ -311,7 +319,8 @@ function missingTarget(
         timestamp: new Date(),
       },
     ],
-    coverage: component === "web" ? { edgeCases: 0 } : { edgeCases: 0 },
+    coverage: {},
+    failureClass: "configuration_error",
   };
 }
 
@@ -368,84 +377,9 @@ export class TerminalFuzzerAgent implements TestAgent {
         settle: (attempt) => settleBombadilAttempt(attempt.error, attempt.value),
       });
     } catch (error) {
-      return this.refusal(command, error, attempted);
+      return fuzzRefusal(this.agentName, "cli", command, error, attempted);
     }
-
-    if (result.status === "completed" || result.status === "budget_exhausted") {
-      return {
-        findings: [],
-        coverage: { edgeCases: 100 },
-        observationSubject: command,
-      };
-    }
-
-    // The terminal runner has no typed way to distinguish a property violation from a crash
-    // (no trace, no `--exit-on-violation`), so this finding never claims one; the runtime
-    // reports `runtime_error` for every non-zero exit (S3, adjudication claim 46).
-    return {
-      findings: [
-        {
-          id: `${this.agentName}-runtime-failed`,
-          type: "bug",
-          severity: "critical",
-          component: "cli",
-          description: `Bombadil terminal test could not complete for ${command}`,
-          evidence: summarizeBombadilEvidence({
-            binaryPath: result.binaryPath,
-            binaryProvider: result.binaryProvider,
-            resolutionNotes: result.resolutionNotes,
-            stderr: result.stderr,
-            stdout: result.stdout,
-            timedOut: result.timedOut,
-            durationMs: result.durationMs,
-            usedDefaultSpecification: false,
-          }),
-          recommendation: BOMBADIL_RUNTIME_RECOMMENDATION.cli,
-          timestamp: new Date(),
-        },
-      ],
-      coverage: { edgeCases: 0 },
-      observationSubject: command,
-    };
-  }
-
-  private refusal(
-    command: string,
-    error: unknown,
-    attempted?: BombadilTerminalRunResult,
-  ): AgentResult {
-    const shape = describeLedgerRefusal("cli", command, error);
-    return {
-      findings: [
-        {
-          id: `${this.agentName}-${shape.id}`,
-          type: "bug",
-          severity: shape.severity,
-          component: "cli",
-          description: shape.description.replace("fuzz", "fuzz the terminal target"),
-          evidence: [
-            error instanceof Error ? error.message : String(error),
-            ...(attempted
-              ? summarizeBombadilEvidence({
-                  binaryPath: attempted.binaryPath,
-                  binaryProvider: attempted.binaryProvider,
-                  resolutionNotes: attempted.resolutionNotes,
-                  stderr: attempted.stderr,
-                  stdout: attempted.stdout,
-                  timedOut: attempted.timedOut,
-                  durationMs: attempted.durationMs,
-                  usedDefaultSpecification: false,
-                })
-              : []),
-          ],
-          recommendation: shape.recommendation,
-          timestamp: new Date(),
-          observationSubject: undefined,
-        } as Finding,
-      ],
-      coverage: { edgeCases: 0 },
-      observationSubject: command,
-    };
+    return fuzzResult(this.agentName, "cli", command, result);
   }
 }
 

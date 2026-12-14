@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { BombadilAgent, CliTesterAgent, SurfAgent, TerminalFuzzerAgent } = await importRuntimeModule(
@@ -60,7 +61,7 @@ async function withBombadilBinary(binaryPath, body) {
   }
 }
 
-test("every agent refuses a missing target with a critical finding and zero coverage", async () => {
+test("every agent refuses a missing target with a critical finding and no credited coverage", async () => {
   const cases = [
     { agent: new BombadilAgent("bombadil", 50, undefined), id: "bombadil-missing-web-target" },
     { agent: new SurfAgent("surf"), id: "surf-missing-web-target" },
@@ -78,7 +79,14 @@ test("every agent refuses a missing target with a critical finding and zero cove
     assert.equal(result.findings[0].severity, "critical");
     assert.equal(result.findings[0].type, "bug");
     assert.equal(result.findings[0].evidence.length > 0, true);
-    assert.equal(Object.values(result.coverage)[0], 0);
+    if (agent instanceof BombadilAgent || agent instanceof TerminalFuzzerAgent) {
+      assert.deepEqual(result.coverage, {});
+    } else {
+      assert.deepEqual(
+        result.coverage,
+        agent instanceof SurfAgent ? { userFlows: 0 } : { edgeCases: 0 },
+      );
+    }
   }
 });
 
@@ -178,7 +186,7 @@ test("bombadil forwards its 0.5 options and reports a completed bounded run", as
   const trace = path.join(dir, "trace.jsonl");
   writeExecutable(
     binary,
-    `#!/bin/sh\necho "$@" > ${JSON.stringify(argvLog)}\necho '{}' > ${JSON.stringify(trace)}\necho "using default specification" >&2\necho "storing trace in ${trace}" >&2\nexit 0\n`,
+    `#!/bin/sh\necho "$@" > ${JSON.stringify(argvLog)}\n${writeTrace(legacyTrace(), JSON.stringify(trace))}\necho "using default specification" >&2\necho "storing trace in ${trace}" >&2\nexit 0\n`,
   );
 
   try {
@@ -198,7 +206,8 @@ test("bombadil forwards its 0.5 options and reports a completed bounded run", as
     );
 
     assert.deepEqual(result.findings, []);
-    assert.deepEqual(result.coverage, { edgeCases: 100 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "evidence");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -210,7 +219,7 @@ test("bombadil renders a property violation with the trace and specification evi
   const trace = path.join(dir, "trace.jsonl");
   writeExecutable(
     binary,
-    `#!/bin/sh\necho '{}' > ${JSON.stringify(trace)}\necho "using default specification" >&2\necho "storing trace in ${trace}" >&2\necho "property violation found" >&2\nexit 3\n`,
+    `#!/bin/sh\n${writeTrace(legacyTrace({ violation: true }), JSON.stringify(trace))}\necho "using default specification" >&2\necho "storing trace in ${trace}" >&2\necho "property violation found" >&2\nexit 2\n`,
   );
 
   try {
@@ -232,7 +241,8 @@ test("bombadil renders a property violation with the trace and specification evi
       result.findings[0].evidence.some((line) => line === "specification: default"),
       true,
     );
-    assert.deepEqual(result.coverage, { edgeCases: 100 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "fault");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -261,7 +271,8 @@ test("bombadil refuses a stale trace file as evidence for this run", async () =>
 
     assert.equal(result.findings.length, 1);
     assert.equal(result.findings[0].id, "bombadil-runtime-failed");
-    assert.deepEqual(result.coverage, { edgeCases: 0 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "fault");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -297,7 +308,8 @@ test("a bombadil run that leaves no trace and no output is in doubt, not a plain
     assert.equal(result.findings.length, 1);
     assert.equal(result.findings[0].id, "bombadil-outcome-unknown");
     assert.equal(result.findings[0].severity, "critical");
-    assert.deepEqual(result.coverage, { edgeCases: 0 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "no_evidence");
 
     // and the in-doubt receipt blocks the next identical run until it is superseded
     const rerun = await withBombadilBinary(binary, () =>
@@ -314,7 +326,7 @@ test("a bombadil run that leaves no trace and no output is in doubt, not a plain
   }
 });
 
-test("bombadil records an exhausted budget as evidence instead of a violation", async () => {
+test("bombadil records an exhausted budget as indeterminate instead of a violation", async () => {
   const dir = tempDir("bombadil-budget");
   const binary = path.join(dir, "bombadil");
   writeExecutable(binary, "#!/bin/sh\necho 'starting test' >&2\nsleep 30\n");
@@ -328,13 +340,14 @@ test("bombadil records an exhausted budget as evidence instead of a violation", 
     );
 
     assert.deepEqual(result.findings, []);
-    assert.deepEqual(result.coverage, { edgeCases: 100 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "indeterminate");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("terminal-fuzzer runs its own command and reports the subject it exercised", async () => {
+test("terminal-fuzzer runs its own command and reports its subject without claiming target evidence", async () => {
   const dir = tempDir("terminal-ok");
   const binary = path.join(dir, "bombadil");
   writeExecutable(binary, "#!/bin/sh\necho 'terminal test started' >&2\nexit 0\n");
@@ -348,7 +361,8 @@ test("terminal-fuzzer runs its own command and reports the subject it exercised"
     );
 
     assert.deepEqual(result.findings, []);
-    assert.deepEqual(result.coverage, { edgeCases: 100 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "no_evidence");
     assert.equal(result.observationSubject, "node");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -375,7 +389,8 @@ test("terminal-fuzzer reports a non-zero terminal exit as a runtime failure it c
     assert.equal(result.findings[0].severity, "critical");
     assert.match(result.findings[0].recommendation, /not attributed to a property violation/);
     assert.equal(result.observationSubject, "node");
-    assert.deepEqual(result.coverage, { edgeCases: 0 });
+    assert.deepEqual(result.coverage, {});
+    assert.equal(result.outcomes[0].basis, "fault");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

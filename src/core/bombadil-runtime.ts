@@ -1,18 +1,16 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import type { Adapter, AdapterEffect, AdapterInvocation, AdapterStep } from "./adapter.js";
 import { invokeAdapter } from "./adapter.js";
+import { priorTrace, traceEvidence } from "./bombadil-trace.js";
 import type { ExpectDeclaration, RawResult, ResultOutcome } from "./result-classification.js";
 import { classifyResult } from "./result-classification.js";
 import { spawnStep } from "./spawn-step.js";
 
 /** Bombadil is always run under an explicit budget; this is the floor when a caller omits one. */
 const DEFAULT_BOMBADIL_TIMEOUT_MS = 10_000;
-
-/** Clock slack when deciding whether a trace file belongs to this run. */
-const TRACE_FRESHNESS_SLACK_MS = 1_000;
 
 const BUILT_BOMBADIL_RELATIVE_PATHS = [
   path.join("target", "release", "bombadil"),
@@ -62,28 +60,30 @@ export interface BombadilBinaryResolution {
   resolutionNotes: string[];
 }
 
-export interface BombadilRunResult {
+interface BombadilAttempt {
   status: BombadilRunStatus;
   binaryPath: string;
   binaryProvider: BombadilBinaryResolution["provider"];
   resolutionNotes: string[];
   command: string[];
-  origin: string;
   durationMs: number;
   elapsedMs: number;
   exitCode: number | null;
   signal: NodeJS.Signals | null;
   stdout: string;
   stderr: string;
+  timedOut: boolean;
+  spawnFailed: boolean;
+  /** Output or a fresh artifact consumes the attempt; neither proves a target observation. */
+  ranEvidence: boolean;
+  outcome: ResultOutcome;
+}
+
+export interface BombadilRunResult extends BombadilAttempt {
+  origin: string;
   tracePath?: string;
-  /** size of the trace file when it exists; the typed "did this run produce anything" fact */
   traceBytes?: number;
   usedDefaultSpecification: boolean;
-  timedOut: boolean;
-  /** the process never started, so nothing happened: a definite outcome, not a doubt (S5) */
-  spawnFailed: boolean;
-  /** the run left something behind (a trace, or output): the typed "it ran" fact (S5) */
-  ranEvidence: boolean;
 }
 
 export interface BombadilAdapterProbe {
@@ -100,24 +100,8 @@ export interface BombadilTerminalRunInput {
   env?: NodeJS.ProcessEnv;
 }
 
-export interface BombadilTerminalRunResult {
-  status: BombadilRunStatus;
-  binaryPath: string;
-  binaryProvider: BombadilBinaryResolution["provider"];
-  resolutionNotes: string[];
-  command: string[];
+export interface BombadilTerminalRunResult extends BombadilAttempt {
   targetCommand: string[];
-  durationMs: number;
-  elapsedMs: number;
-  exitCode: number | null;
-  signal: NodeJS.Signals | null;
-  stdout: string;
-  stderr: string;
-  timedOut: boolean;
-  /** the process never started, so nothing happened (S5) */
-  spawnFailed: boolean;
-  /** the run emitted something: the typed "it ran" fact (S5) */
-  ranEvidence: boolean;
 }
 
 function resolvePackageRoot(env: NodeJS.ProcessEnv = process.env): string {
@@ -262,32 +246,6 @@ function appendBombadilOptionArgs(args: string[], options: BombadilRunOptions): 
   }
 }
 
-/**
- * Typed evidence that the process actually ran a test: Bombadil's own trace file, or, when it
- * writes none (the terminal runner), any output at all. Status is derived from this plus the
- * exit contract - never from a regex over stdout (adjudication claim 46).
- *
- * A trace file older than the run is not evidence about this run: `--output-path` can name a
- * file a previous run left behind, and counting it would turn a crash into a "violation".
- */
-function traceEvidence(
-  tracePath: string | undefined,
-  startedAt: number,
-): { tracePath?: string; traceBytes?: number } {
-  if (!tracePath) {
-    return {};
-  }
-  try {
-    const stats = statSync(tracePath);
-    if (stats.mtimeMs + TRACE_FRESHNESS_SLACK_MS < startedAt) {
-      return { tracePath };
-    }
-    return { tracePath, traceBytes: stats.size };
-  } catch {
-    return { tracePath };
-  }
-}
-
 function deriveBombadilStatus(input: {
   spawnFailed: boolean;
   ranEvidence: boolean;
@@ -308,9 +266,6 @@ function deriveBombadilStatus(input: {
   if (input.exitCode === 0) {
     return "completed";
   }
-  // A non-zero exit is a violation only where the run left evidence that it got that far:
-  // the trace file for the web runner, any terminal output for the terminal runner. Without
-  // it, a non-zero exit is a runtime failure, never a claim about the target.
   return input.violationEvidence ? "violation" : "runtime_error";
 }
 
@@ -422,9 +377,53 @@ function renderBombadilStderr(run: BoundedBombadilRun): string {
   return [run.stderr, ...notes].filter(Boolean).join("\n");
 }
 
+// Normalize after collecting the artifact. Only validated target evidence may reach the
+// classifier's trace channel, never receipt bytes or prose. A definite spawn failure means
+// the mutating step never started; a lost reply after start is indeterminate.
+function finishAttempt(
+  run: BoundedBombadilRun,
+  durationMs: number,
+  trace?: ReturnType<typeof traceEvidence>,
+): BombadilAttempt {
+  const { raw } = run;
+  const spawnFailed = Boolean(raw.spawnFailure);
+  const ranEvidence = run.ranOutput || (trace?.traceBytes ?? 0) > 0;
+  const violationEvidence = raw.exitCode === 2 && trace?.observed === "violation";
+  const observed = violationEvidence || (raw.exitCode === 0 && trace?.observed === "clean");
+  const timedOut = Boolean(raw.timedOut);
+  return {
+    status: deriveBombadilStatus({
+      spawnFailed,
+      ranEvidence,
+      violationEvidence,
+      timedOut,
+      exitCode: raw.exitCode,
+    }),
+    outcome: bombadilAdapter.normalize({
+      ...raw,
+      ...(spawnFailed ? {} : { effect: "mutating" }),
+      ...(observed ? { trace: { path: trace?.tracePath, bytes: trace?.traceBytes } } : {}),
+    }),
+    binaryPath: run.resolution.binaryPath,
+    binaryProvider: run.resolution.provider,
+    resolutionNotes: run.resolution.resolutionNotes,
+    command: run.command,
+    durationMs,
+    elapsedMs: run.raw.durationMs ?? 0,
+    exitCode: run.raw.exitCode,
+    signal: (run.raw.signal ?? null) as NodeJS.Signals | null,
+    stdout: run.raw.spawnFailure ? "" : run.stdout,
+    stderr: renderBombadilStderr(run),
+    timedOut,
+    spawnFailed,
+    ranEvidence,
+  };
+}
+
 export async function runBombadil(input: BombadilRunInput): Promise<BombadilRunResult> {
-  const startedAt = Date.now();
   const options = input.options ?? {};
+  const prior = priorTrace(options.outputPath);
+  const startedAt = Date.now();
   const bombadilCommand = options.command ?? "test";
   const args: string[] = [bombadilCommand];
   appendBombadilOptionArgs(args, options);
@@ -460,40 +459,22 @@ export async function runBombadil(input: BombadilRunInput): Promise<BombadilRunR
     durationMs: input.durationMs,
   });
 
+  // A replay input is not the output of this attempt. Reproduction also omits
+  // --exit-on-violation, so it cannot use the ordinary test's exit contract.
   const trace = traceEvidence(
-    extractTracePath(run.combinedOutput) ?? options.outputPath ?? options.reproduceTracePath,
+    options.reproduceTracePath
+      ? undefined
+      : (options.outputPath ?? extractTracePath(run.combinedOutput)),
     startedAt,
+    input.origin,
+    prior,
   );
-  const spawnFailed = Boolean(run.raw.spawnFailure);
-  const ranEvidence = run.ranOutput || (trace.traceBytes ?? 0) > 0;
-  const status = deriveBombadilStatus({
-    spawnFailed,
-    ranEvidence,
-    // `--exit-on-violation` stops the run and leaves the trace; that trace is the evidence.
-    violationEvidence: (trace.traceBytes ?? 0) > 0,
-    timedOut: Boolean(run.raw.timedOut),
-    exitCode: run.raw.exitCode,
-  });
-
   return {
-    status,
-    binaryPath: run.resolution.binaryPath,
-    binaryProvider: run.resolution.provider,
-    resolutionNotes: run.resolution.resolutionNotes,
-    command: run.command,
+    ...finishAttempt(run, input.durationMs, trace),
     origin: input.origin,
-    durationMs: input.durationMs,
-    elapsedMs: run.raw.durationMs ?? 0,
-    exitCode: run.raw.exitCode,
-    signal: (run.raw.signal ?? null) as NodeJS.Signals | null,
-    stdout: run.raw.spawnFailure ? "" : run.stdout,
-    stderr: renderBombadilStderr(run),
     ...(trace.tracePath ? { tracePath: trace.tracePath } : {}),
     ...(trace.traceBytes === undefined ? {} : { traceBytes: trace.traceBytes }),
     usedDefaultSpecification: /using default specification/i.test(run.combinedOutput),
-    timedOut: Boolean(run.raw.timedOut),
-    spawnFailed,
-    ranEvidence,
   };
 }
 
@@ -515,36 +496,6 @@ export async function runBombadilTerminalTest(
     durationMs: input.durationMs,
   });
 
-  // The terminal runner writes no trace file and passes no `--exit-on-violation`, so nothing in
-  // its reply distinguishes a property violation from a crash or a bad invocation. Output proves
-  // only that something was emitted; calling that a violation would be a claim about the target
-  // that the evidence does not support, so a non-zero exit is a runtime failure until the runner
-  // grows a typed signal (a dedicated exit code or a result artifact). Peer consultation, S3.
-  const spawnFailed = Boolean(run.raw.spawnFailure);
-  const ranEvidence = run.ranOutput;
-  const status = deriveBombadilStatus({
-    spawnFailed,
-    ranEvidence,
-    violationEvidence: false,
-    timedOut: Boolean(run.raw.timedOut),
-    exitCode: run.raw.exitCode,
-  });
-
-  return {
-    status,
-    binaryPath: run.resolution.binaryPath,
-    binaryProvider: run.resolution.provider,
-    resolutionNotes: run.resolution.resolutionNotes,
-    command: run.command,
-    targetCommand,
-    durationMs: input.durationMs,
-    elapsedMs: run.raw.durationMs ?? 0,
-    exitCode: run.raw.exitCode,
-    signal: (run.raw.signal ?? null) as NodeJS.Signals | null,
-    stdout: run.raw.spawnFailure ? "" : run.stdout,
-    stderr: renderBombadilStderr(run),
-    timedOut: Boolean(run.raw.timedOut),
-    spawnFailed,
-    ranEvidence,
-  };
+  // No trace or typed violation channel: terminal output is receipt evidence only (S3).
+  return { ...finishAttempt(run, input.durationMs), targetCommand };
 }
