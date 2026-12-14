@@ -176,7 +176,7 @@ merge_base_ref() {
     git -C "$TEST_CAPABILITIES_ROOT" merge-base HEAD origin/main 2>/dev/null || true
     return 0
   fi
-  git -C "$TEST_CAPABILITIES_ROOT" rev-parse HEAD~1 2>/dev/null || true
+  git -C "$TEST_CAPABILITIES_ROOT" rev-parse --verify HEAD~1 2>/dev/null || true
 }
 
 collect_changed_source_candidates() {
@@ -297,11 +297,9 @@ write_changed_scope_diff() {
     return 0
   fi
 
+  # ts-quality reads the worktree, so even committed hunks need worktree line numbers.
   base="$(merge_base_ref)"
-  if [[ -n "$base" ]]; then
-    git -C "$TEST_CAPABILITIES_ROOT" diff --no-ext-diff --unified=0 "$base"...HEAD -- "${changed_paths[@]}" >>"$output_path" || true
-  fi
-  git -C "$TEST_CAPABILITIES_ROOT" diff --no-ext-diff --unified=0 HEAD -- "${changed_paths[@]}" >>"$output_path" || true
+  git -C "$TEST_CAPABILITIES_ROOT" diff --no-ext-diff --unified=0 "${base:-HEAD}" -- "${changed_paths[@]}" >>"$output_path" || true
 
   for changed_path in "${changed_paths[@]}"; do
     if git -C "$TEST_CAPABILITIES_ROOT" ls-files --error-unmatch -- "$changed_path" >/dev/null 2>&1; then
