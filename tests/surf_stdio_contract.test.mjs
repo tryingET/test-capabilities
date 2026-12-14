@@ -857,14 +857,16 @@ test("a session that will not end when closed is ended", async () => {
 test("a session's reply of any size is the result a spawned surf's output makes", async () => {
   const { runSurfCommand, runSurfCommandVia } = await importRuntimeModule("core/surf-adapter.js");
   // cut to the same length; and past spawnSync's buffer, stdout and stderr together, the same
-  // failure: the command killed before it reported
+  // failure: the command killed before it reported. A reply arrives whole, so its stderr is kept;
+  // the spawned child writes stderr first to match, as stderr written after stdout overflowed
+  // the buffer is lost or kept depending on when the kill lands (AK7911)
   for (const [out, err] of [
     [70_000, 10],
     [1_048_576, 0],
     [524_288, 524_289],
     [1_200_000, 5],
   ]) {
-    const script = `process.stdout.write("x".repeat(${out})); process.stderr.write("y".repeat(${err}))`;
+    const script = `process.stderr.write("y".repeat(${err})); process.stdout.write("x".repeat(${out}))`;
     const resolution = { command: process.execPath, baseArgs: ["-e", script] };
     const stdio = {
       run: async () => ({
