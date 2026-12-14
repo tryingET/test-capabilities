@@ -230,6 +230,9 @@ test("runBombadil supports Bombadil 0.5 trace reproduction without exit-on-viola
   }
 });
 
+// Both terminal fakes exit immediately. Bound hangs without racing shell startup under c8 load.
+const terminalFakeBudgetMs = 10_000;
+
 test("runBombadilTerminalTest runs bombadil terminal test with a bounded target command", async () => {
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-terminal-"));
   const fakeBinary = path.join(tempDir, "bombadil");
@@ -244,13 +247,17 @@ test("runBombadilTerminalTest runs bombadil terminal test with a bounded target 
         command: "node",
         args: ["--version"],
       },
-      durationMs: 50,
+      durationMs: terminalFakeBudgetMs,
       env: {
         TEST_CAPABILITIES_BOMBADIL_BIN: fakeBinary,
       },
     });
 
     assert.equal(result.status, "completed");
+    assert.equal(result.timedOut, false);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.ranEvidence, true);
+    assert.match(result.stderr, /^args: terminal test -- node --version$/m);
     assert.deepEqual(result.command.slice(1), ["terminal", "test", "--", "node", "--version"]);
     assert.deepEqual(result.targetCommand, ["node", "--version"]);
   } finally {
@@ -266,13 +273,15 @@ test("runBombadilTerminalTest rejects no-op binaries that exit successfully with
   try {
     const result = await runBombadilTerminalTest({
       target: { command: "node", args: ["--version"] },
-      durationMs: 50,
+      durationMs: terminalFakeBudgetMs,
       env: {
         TEST_CAPABILITIES_BOMBADIL_BIN: noopBinary,
       },
     });
 
     assert.equal(result.status, "runtime_error");
+    assert.equal(result.timedOut, false);
+    assert.equal(result.ranEvidence, false);
     assert.equal(result.binaryProvider, "explicit_bin");
     assert.equal(result.exitCode, 0);
   } finally {
