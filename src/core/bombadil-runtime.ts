@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import process from "node:process";
 import {
   type BombadilBinaryResolution,
@@ -18,7 +21,7 @@ import {
   checkWebOptions,
   outputFile,
 } from "./bombadil-arguments.js";
-import { binaryEvidence, MAX_JSON_CHARS } from "./bombadil-binary-trace.js";
+import { binaryEvidence, MAX_JSON_CHARS, replayDigest } from "./bombadil-binary-trace.js";
 import { priorTrace, type TraceEvidence, traceEvidence } from "./bombadil-trace.js";
 import type { ExpectDeclaration, RawResult, ResultOutcome } from "./result-classification.js";
 import { classifyResult } from "./result-classification.js";
@@ -59,7 +62,7 @@ export interface BombadilRunInput {
   options?: BombadilRunOptions;
 }
 
-interface BombadilAttempt extends Omit<TraceEvidence, "observed"> {
+interface BombadilAttempt extends Omit<TraceEvidence, "observed" | "checkbox"> {
   dialect?: BombadilDialect;
   diagnostic?:
     | "replay"
@@ -281,7 +284,10 @@ function actionArguments(dialect: BombadilDialect, input: RunInput) {
 // and fresh artifact can do so. Use exactly the provider selected for this attempt.
 async function attempt(
   input: RunInput,
-): Promise<BombadilAttempt & { usedDefaultSpecification: boolean }> {
+  checkbox = false,
+): Promise<
+  BombadilAttempt & Pick<TraceEvidence, "checkbox"> & { usedDefaultSpecification: boolean }
+> {
   const env = { ...(input.env ?? process.env) };
   const resolution = bombadilAdapter.resolve(env);
   const { binaryPath, provider: binaryProvider, resolutionNotes } = resolution;
@@ -308,12 +314,26 @@ async function attempt(
       stderr: "",
     }),
   });
+  if (checkbox && binaryProvider !== "explicit_bin") return refuse(guidance);
   const compatibility = await checkBombadilDialect(resolution, env);
   if ("error" in compatibility) return refuse(compatibility.error);
   const { dialect } = compatibility;
   let plan: ReturnType<typeof actionArguments>;
+  let replaySha256: string | undefined;
   try {
     plan = actionArguments(dialect, input);
+    if (checkbox) {
+      if (dialect !== "0.8.1") return refuse("Checkbox proof requires Bombadil 0.8.1.");
+      const spec = path.resolve("examples/bombadil-rich/checkbox.ts");
+      if (createHash("sha256").update(readFileSync(spec)).digest("hex") !== checkboxSpecSha256)
+        return refuse("Unexpected checkbox specification.");
+      const source = "origin" in input && input.options?.reproduceTracePath;
+      if (source) {
+        replaySha256 = replayDigest(source);
+        if (!replaySha256) return refuse("Invalid checkbox replay input.");
+      }
+      plan.args.push(spec);
+    }
   } catch (error) {
     return refuse(
       error instanceof Error && !("code" in error)
@@ -336,17 +356,25 @@ async function attempt(
   const spawnFailed = Boolean(raw.spawnFailure);
   const timedOut = Boolean(raw.timedOut);
   const combined = [raw.stdout, raw.stderr].join("\n").trim();
+  const usedDefaultSpecification = /using default specification/i.test(combined);
   const normalExit =
+    !(checkbox && usedDefaultSpecification) &&
     !timedOut &&
     !raw.signal &&
     !spawnFailed &&
-    !replay &&
+    (!replay || checkbox) &&
     (raw.exitCode === 0 || raw.exitCode === 2);
   let trace: TraceEvidence = {};
   if (modern && outputPath && !spawnFailed) {
     const decode = async () =>
       (await invoke(resolution, env, "trace", ["trace", "--json", outputPath], 5000)).raw;
-    trace = await binaryEvidence(outputPath, startedAt, origin, normalExit ? decode : undefined);
+    trace = await binaryEvidence(
+      outputPath,
+      startedAt,
+      origin,
+      normalExit ? decode : undefined,
+      checkbox ? { replaySha256 } : undefined,
+    );
   } else if (!modern && origin && !replay) {
     trace = traceEvidence(outputPath ?? extractTracePath(combined), startedAt, origin, prior);
   }
@@ -385,17 +413,21 @@ async function attempt(
     timedOut,
     spawnFailed,
     ranEvidence,
-    usedDefaultSpecification: /using default specification/i.test(combined),
+    usedDefaultSpecification,
+    ...(observed && trace.checkbox ? { checkbox: trace.checkbox } : {}),
     ...(trace.tracePath ? { tracePath: trace.tracePath } : {}),
     ...(trace.traceBytes !== undefined ? { traceBytes: trace.traceBytes } : {}),
     ...(trace.traceSummary ? { traceSummary: trace.traceSummary } : {}),
-    status: deriveBombadilStatus({
-      spawnFailed,
-      ranEvidence,
-      violationEvidence,
-      timedOut,
-      exitCode: raw.exitCode,
-    }),
+    status:
+      checkbox && !observed
+        ? "runtime_error"
+        : deriveBombadilStatus({
+            spawnFailed,
+            ranEvidence,
+            violationEvidence,
+            timedOut,
+            exitCode: raw.exitCode,
+          }),
     outcome: bombadilAdapter.normalize({
       ...raw,
       stdout,
@@ -404,6 +436,26 @@ async function attempt(
       ...(observed ? { trace: { path: trace.tracePath, bytes: trace.traceBytes } } : {}),
     }),
   };
+}
+
+// Checkout-only proof. No public spec, target, settings or automatic replay option.
+export const checkboxSpecSha256 =
+  "ffbaf28e1ed89b05b7f176d7dffe954e494f7c78b516e2d95b96f81bd3381ebc";
+export const checkboxOrigin = "http://127.0.0.1:8123/";
+export function runCheckboxProbe(
+  env: NodeJS.ProcessEnv,
+  outputPath: string,
+  reproduceTracePath?: string,
+) {
+  return attempt(
+    {
+      origin: checkboxOrigin,
+      durationMs: reproduceTracePath ? 6000 : 1000,
+      env,
+      options: { outputPath, reproduceTracePath },
+    },
+    true,
+  );
 }
 
 export async function runBombadil(input: BombadilRunInput): Promise<BombadilRunResult> {

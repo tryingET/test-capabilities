@@ -79,6 +79,13 @@ function observedTrace(data: Buffer, origin: string, startedAt: number): Observa
 }
 
 export interface TraceEvidence {
+  checkbox?: {
+    traceSha256: string;
+    checkedStates: number;
+    firstToggle: [boolean, string];
+    violation: "checkboxMatchesReady" | null;
+  };
+
   traceSummary?: { states: number; actions: number; violations: number };
   tracePath?: string;
   /** Fresh bytes count towards the attempt receipt even if their contents prove nothing. */

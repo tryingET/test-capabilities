@@ -14,6 +14,7 @@ const args = process.argv.slice(2);
 const log = `${process.argv[1]}.calls`;
 appendFileSync(log, `${JSON.stringify(args)}\n`);
 const mode = process.env.FAKE_CASE;
+const checkbox = args.at(-1)?.endsWith("/bombadil-rich/checkbox.ts");
 if (
   (mode === "probe_stall" && args[0] === "--version") ||
   (mode === "decode_stall" && args[0] === "trace")
@@ -25,7 +26,9 @@ if (args[0] === "--version") {
   if (mode === "probe_warning") console.error("error");
   process.exitCode = mode === "probe_error" ? 1 : 0;
 } else if (args[0] === "trace") {
-  const { terminal, timestamp, origin } = JSON.parse(readFileSync(`${args[2]}.fixture`, "utf8"));
+  const { terminal, timestamp, origin, proof } = JSON.parse(
+    readFileSync(`${args[2]}.fixture`, "utf8"),
+  );
   const state = terminal
     ? {
         scroll_offset: 0,
@@ -69,6 +72,26 @@ if (args[0] === "--version") {
     : { Click: { point: { x: 1, y: 1 } } };
   function emit(index, violations = []) {
     const metadata = { timestamp, action: index ? action : null, state, snapshots: [], violations };
+    if (proof) {
+      const checked = index === 1 && mode !== "no_toggle";
+      const output = checked && !violations.length && mode !== "silent_fault";
+      const snapshot = {
+        index: 1,
+        time: mode === "stale_snapshot" ? 1 : timestamp,
+        name: "ready",
+        value: mode === "missing" ? null : [checked, `Ready: ${output}`],
+      };
+      metadata.snapshots = [{ index: 0, name: "abstractLocation", time: timestamp }, snapshot];
+      if (mode === "path") metadata.state.url = `${origin}other`;
+      if (index && mode !== "wrong_action")
+        metadata.action = { Custom: { name: "toggleReady", arguments: [] } };
+      if (violations.length) {
+        if (mode !== "unrelated") violation.name = "checkboxMatchesReady";
+        violation.violation.Always.violation.False.snapshots = [
+          mode === "contradiction" ? { ...snapshot, value: [true, "Ready: true"] } : snapshot,
+        ];
+      }
+    }
     if (mode === "unicode" && index) metadata.action = { TypeText: { text: "ü\uFFFD🎨" } };
     if (mode === "forward" && index) metadata.action = "Forward";
 
@@ -104,6 +127,7 @@ if (args[0] === "--version") {
   const terminal = args[0] === "terminal";
   const output = args.indexOf("--output-path");
   if (mode !== "silent") console.error("starting test; property violation! private-value");
+  if (mode === "default_spec") console.error("Using default specification");
   if (mode === "stall") await new Promise((resolve) => setTimeout(resolve, 30000));
   if (output >= 0 && !["banner", "silent"].includes(mode)) {
     const file = args[output + 1];
@@ -116,6 +140,8 @@ if (args[0] === "--version") {
     body[0] = 6;
     body[4] = 32;
     body[16] = 64;
+    // Distinct payload for each new observation, except the copied-bytes control.
+    if (checkbox && mode !== "copied") body.writeDoubleLE(timestamp, 24);
     const end = Buffer.alloc(16);
     end[0] = 5;
     const data = Buffer.concat([head, body, end]);
@@ -132,7 +158,10 @@ if (args[0] === "--version") {
       });
     if (mode === "old_mtime") utimesSync(file, 1, 1);
     if (mode === "large_file") truncateSync(file, 65 * 1024 * 1024);
-    writeFileSync(`${file}.fixture`, JSON.stringify({ terminal, timestamp, origin: args.at(-1) }));
+    writeFileSync(
+      `${file}.fixture`,
+      JSON.stringify({ terminal, timestamp, origin: args.at(checkbox ? -2 : -1), proof: checkbox }),
+    );
   }
   process.exitCode = Number(process.env.FAKE_EXIT ?? 0);
 }
