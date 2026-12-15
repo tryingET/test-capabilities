@@ -75,8 +75,20 @@ Required checks:
 Optional checks:
 - surf CLI runtime via `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf` (`external.surf`; the retired `surf-go` env vars are reported as a warning)
 - Bombadil-compatible runtime via `TEST_CAPABILITIES_BOMBADIL_BIN`, `TEST_CAPABILITIES_BOMBADIL_REPO`, or `bombadil` on `PATH`
+- `runtime.receipts`: the effective mutation receipt directory, how it was selected, whether
+  it looks ephemeral, and any `attempting` or `unknown` receipts
 
-Missing optional runtimes do not fail `doctor`.
+Missing optional runtimes and receipt warnings do not fail `doctor`. **Check `runtime.receipts`
+even on exit 0.** Use the same `--config`, working directory and environment as `test`. For
+example, `doctor --config suites/web.yaml` with `receipts.dir: state` inspects `suites/state`
+unless `TEST_CAPABILITIES_RECEIPTS_DIR` overrides it. Without `--config` the packaged sample
+only checks shape; the store defaults to `.test-capabilities/receipts` under the working directory.
+
+An invalid or unreadable explicit config fails `config.shape`; doctor does not inspect a fallback.
+A missing store is empty. An incomplete scan warns and omits the total, not the locks it could
+read. Check permissions, directory components and JSON before drawing conclusions. Doctor never
+creates or supersedes receipts. A clean scan is neither target evidence nor permission to retry.
+If the outcome is uncertain, stop and have the operator inspect the subject.
 
 ### `test-capabilities init`
 

@@ -281,11 +281,14 @@ must happen at most once across concurrent runs takes before it acts (a `surf fl
 file per flow, created exclusively). Nothing under `receipts.dir` is ever deleted by the
 framework; deleting it by hand is an interlock reset with the same standing as superseding.
 
-The base the relative `dir` is resolved against is defined per operation, because `heal`,
-`init` and `replacement-validation` run without a config file at all: this config file's
-directory for `test`, `--dir` for `heal`, the working directory for the rest.
-`TEST_CAPABILITIES_RECEIPTS_DIR` overrides all of them and is the only way to point the store
-somewhere else for an operation that takes no config.
+`test`, `surf plan`, `surf apply`, `surf flow` and `doctor --config <file>` resolve a
+relative `receipts.dir` (including the default) against the config file's directory.
+`heal` uses `--dir`. Other operations use the working directory, including `doctor` without
+`--config`: its packaged sample is for the shape check only.
+
+A nonblank `TEST_CAPABILITIES_RECEIPTS_DIR` overrides all of these paths. A relative override
+starts at the working directory, **not** the config file's directory. It does not change
+whether an ephemeral store is accepted.
 
 `ephemeral: false` is fail-closed (operator decision D5): when `receipts.dir` resolves inside a
 workspace that does not survive the run — `$TMPDIR`, a CI job workspace, a linked git worktree —

@@ -83,7 +83,8 @@ export interface ReceiptFilter {
 export interface ReceiptStore {
   readonly dir: string;
   append(receipt: MutationReceipt): Promise<void>;
-  list(filter?: ReceiptFilter): Promise<MutationReceipt[]>;
+  /** A diagnostic reader can distinguish skipped, unreadable entries from a clean scan. */
+  list(filter?: ReceiptFilter, onIncomplete?: () => void): Promise<MutationReceipt[]>;
   /**
    * Claim `name` for good, atomically across processes and durably: true when this call made
    * the claim, false when it was made before. An act that must happen at most once across runs

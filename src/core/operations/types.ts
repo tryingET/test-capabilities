@@ -162,8 +162,8 @@ export interface HealOperationInput {
 export interface DoctorOperationInput {
   json?: boolean;
   /**
-   * Optional user config to validate. When omitted, doctor validates the packaged
-   * sample config so first-run diagnostics stay zero-setup.
+   * Validate this config and inspect its effective receipt store. Without it, the
+   * packaged sample is for shape only and the store defaults to the working directory.
    */
   config?: string;
   /**

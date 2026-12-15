@@ -191,9 +191,14 @@ export interface ArtifactListEntry {
  * Every JSON artifact under `directory` (one nested level, which is the receipt layout
  * `<dir>/<run_id>/<receipt_id>.json`), oldest name first. A missing directory is an empty
  * list; a file that is not JSON at all is not an artifact and is skipped. Symlinks are never
- * followed, in either the directory or the file position.
+ * followed, in either the directory or the file position. With onIncomplete, report skipped
+ * links, unreadable paths and malformed JSON without losing readable sibling artifacts.
  */
-export function listJsonArtifacts(directory: string, kind?: ArtifactKind): ArtifactListEntry[] {
+export function listJsonArtifacts(
+  directory: string,
+  kind?: ArtifactKind,
+  onIncomplete?: () => void,
+): ArtifactListEntry[] {
   const root = path.resolve(directory);
   const entries: ArtifactListEntry[] = [];
 
@@ -202,6 +207,11 @@ export function listJsonArtifacts(directory: string, kind?: ArtifactKind): Artif
     try {
       dirEntries = fs.readdirSync(current, { withFileTypes: true });
     } catch (error) {
+      if (current === root && errorCodeOf(error) === "ENOENT") return;
+      if (onIncomplete) {
+        onIncomplete();
+        return;
+      }
       if (errorCodeOf(error) === "ENOENT" || errorCodeOf(error) === "ENOTDIR") {
         return;
       }
@@ -212,6 +222,7 @@ export function listJsonArtifacts(directory: string, kind?: ArtifactKind): Artif
       left.name.localeCompare(right.name),
     )) {
       if (entry.isSymbolicLink()) {
+        onIncomplete?.();
         continue;
       }
       const full = path.join(current, entry.name);
@@ -221,16 +232,20 @@ export function listJsonArtifacts(directory: string, kind?: ArtifactKind): Artif
         }
         continue;
       }
-      if (!entry.isFile() || !entry.name.endsWith(".json") || entry.name.startsWith(".")) {
+      if (!entry.name.endsWith(".json") || entry.name.startsWith(".")) continue;
+      if (!entry.isFile()) {
+        onIncomplete?.();
         continue;
       }
       let parsed: unknown;
       try {
         parsed = JSON.parse(fs.readFileSync(full, "utf-8"));
       } catch {
+        onIncomplete?.();
         continue;
       }
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        onIncomplete?.();
         continue;
       }
       const artifact = parsed as Record<string, unknown>;
@@ -350,9 +365,10 @@ export class FileReceiptStore implements ReceiptStore {
     }
   }
 
-  async list(filter?: ReceiptFilter): Promise<MutationReceipt[]> {
+  async list(filter?: ReceiptFilter, onIncomplete?: () => void): Promise<MutationReceipt[]> {
+    if (onIncomplete) assertNoSymlinkPathComponents(this.dir, "Mutation receipt");
     const receipts: MutationReceipt[] = [];
-    for (const entry of listJsonArtifacts(this.dir, MUTATION_RECEIPT_KIND)) {
+    for (const entry of listJsonArtifacts(this.dir, MUTATION_RECEIPT_KIND, onIncomplete)) {
       const receipt = coerceReceipt(entry.artifact, path.basename(entry.path, ".json"));
       if (receipt && matchesReceiptFilter(receipt, filter)) {
         receipts.push(receipt);

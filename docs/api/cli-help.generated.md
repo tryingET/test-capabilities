@@ -72,8 +72,8 @@ Usage: test-capabilities doctor [options]
 Run zero-external-dependency package and environment diagnostics
 
 Options:
-  -c, --config <file>    Validate a config file shape instead of only the
-                         packaged sample
+  -c, --config <file>    Validate a config and inspect its effective mutation
+                         receipt store
   -t, --target <target>  Resolve a CLI command/path or validate a web URL
                          without executing it
   --json                 Print machine-readable diagnostics

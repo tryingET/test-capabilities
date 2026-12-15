@@ -144,6 +144,7 @@ interface DoctorCheck {
   status: 'pass' | 'warn' | 'fail';
   required: boolean;
   detail: string;
+  data?: Record<string, unknown>;
 }
 
 interface DoctorOperationResultEnvelope {
@@ -164,6 +165,10 @@ Runtime note:
 - `doctor` is the zero-external-dependency diagnostic happy path; missing surf CLI or Bombadil-compatible runtimes produce optional warnings, not failure; the `external.surf` check carries a `data` object with the surf version, mechanisms, and `surf doctor` summary
 - required checks cover Node version, package metadata/version, license/readme, built runtime entrypoint, CLI entrypoint, sample config presence, config shape, and optional `--target` CLI executable or URL validation
 - `target` executability is checked by resolving the executable without running the target command
+- the optional `runtime.receipts` check reports `data.dir`, `source`, `ephemeralDetected`,
+  `ephemeralAccepted`, `inDoubt` and `receipts` (ID, outcome and subject only). A partial scan
+  warns with `complete: false` and no `inDoubt` total. A failed explicit config check leaves the
+  store uninspected, with no `data`. A missing total never means zero.
 
 ### `DemoOperationResultEnvelope`
 

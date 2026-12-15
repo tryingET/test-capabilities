@@ -139,7 +139,7 @@ const init = await executeCliOperation(
 const demo = await executeCliOperation({ command: 'demo' }, {});
 
 console.log(doctor.status); // 'pass' when required package/runtime checks pass
-console.log(doctor.summary.optionalWarnings); // optional Surf/Bombadil runtime warnings
+console.log(doctor.summary.optionalWarnings); // includes optional receipt store warnings
 console.log(init.written); // true when the config was written
 console.log(demo.summary.health); // 'pass' when the built-in CLI fixture succeeds
 ```

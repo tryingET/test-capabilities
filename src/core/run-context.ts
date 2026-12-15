@@ -11,7 +11,8 @@
  *
  *   | operation                    | base for a relative `receipts.dir` |
  *   |------------------------------|------------------------------------|
- *   | `test`                       | the directory of `--config`        |
+ *   | `test`, configured `doctor`, | the directory of `--config`        |
+ *   | `surf plan`, `apply`, `flow` |                                    |
  *   | `heal`                       | `--dir`                            |
  *   | everything else              | the working directory              |
  *
@@ -32,6 +33,7 @@ import { cliAdapter } from "./cli-adapter.js";
 import { MutationConfigSchema, ReceiptsConfigSchema, SurfSubmitConfigSchema } from "./config.js";
 import type { EffectDeclaration, LedgerContext } from "./effects.js";
 import { MutationLedger, resolveEffectDeclaration } from "./effects.js";
+import { type ConfigInspection, inspectConfig } from "./operations/config-load-core.js";
 import type { MutationReceiptEnvelopeCopy, ReceiptStore } from "./receipt-store.js";
 import { surfAdapter } from "./surf-adapter.js";
 
@@ -67,6 +69,8 @@ export interface RunConfigView {
   surf: RunSurfSettings;
   /** the config file the world was read from, named in every refusal that consults it */
   configPath?: string;
+  /** Doctor reports the shape of the same snapshot used for receipt resolution. */
+  configInspection?: ConfigInspection & { argument: string };
 }
 
 export interface RunContext extends LedgerContext {
@@ -204,10 +208,16 @@ export interface ConfigReceiptsSection {
 
 /**
  * The operations whose world is declared in a config file (operator decision D4, adjudication
- * claim 48): `test`, the two submit-gate operations and `surf flow`, which read
+ * claim 48), plus `doctor` when given an explicit config. All read
  * `mutation.allowOrigins`, `receipts.dir` and `surf.submit.*` through the same `--config` lookup.
  */
-const CONFIG_SCOPED_OPERATIONS = new Set(["test", "surf.plan", "surf.apply", "surf.flow"]);
+const CONFIG_SCOPED_OPERATIONS = new Set([
+  "test",
+  "doctor",
+  "surf.plan",
+  "surf.apply",
+  "surf.flow",
+]);
 
 /**
  * Read `receipts` and `mutation` out of a config file without loading the whole config.
@@ -406,19 +416,31 @@ function resolveSurfSettings(options: CreateRunContextOptions): RunSurfSettings 
 
 /**
  * Mint the run. Cheap and side-effect free: nothing is created on disk until a mutating step
- * writes its first receipt, so a read-only operation never touches `receipts.dir`.
+ * writes its first receipt, so a read-only operation never creates `receipts.dir`.
  */
 export function createRunContext(options: CreateRunContextOptions): RunContext {
-  const receipts = resolveReceiptsSettings(options);
   const inputPaths = (options.input ?? {}) as ReceiptsInput;
-  const configPath =
+  const argument =
     CONFIG_SCOPED_OPERATIONS.has(options.operationId) && typeof inputPaths.config === "string"
-      ? path.resolve(options.cwd ?? process.cwd(), inputPaths.config)
+      ? inputPaths.config
       : undefined;
+  const configPath =
+    argument === undefined ? undefined : path.resolve(options.cwd ?? process.cwd(), argument);
+  // Invalid explicit config is a required diagnostic, not an exception before doctor can
+  // run. Do not re-read even a partial section or inspect a fallback store on that path.
+  const inspection =
+    options.operationId === "doctor" && configPath ? inspectConfig(configPath) : undefined;
+  const scoped = inspection
+    ? { ...options, config: options.config ?? inspection.config ?? {} }
+    : options;
+  const receipts = resolveReceiptsSettings(scoped);
   const config: RunConfigView = {
     receipts,
-    mutation: { allowOrigins: resolveAllowOrigins(options) },
-    surf: resolveSurfSettings(options),
+    mutation: { allowOrigins: resolveAllowOrigins(scoped) },
+    surf: resolveSurfSettings(scoped),
+    ...(inspection && argument !== undefined
+      ? { configInspection: { ...inspection.shape, argument } }
+      : {}),
     ...(configPath ? { configPath } : {}),
   };
 
