@@ -16,10 +16,8 @@ import type {
 import { TestCapabilitiesConfigSchema } from "./config.js";
 import type { Determination } from "./determination.js";
 import { determineRun, outcomeEvidenceLines, worstOutcome } from "./determination.js";
-import { worstEffect } from "./effects.js";
 import type { FrameDeterminationValue, FrameRootCause } from "./frame-root-cause.js";
 import { frameDeterminationFromEvidence } from "./frame-root-cause.js";
-import { AGENT_EFFECTS } from "./operations/test/agent-findings.js";
 import type { AgentResult, TestAgent } from "./operations/test/agents.js";
 import {
   BombadilAgent,
@@ -28,10 +26,10 @@ import {
   SurfAgent,
   TerminalFuzzerAgent,
 } from "./operations/test/agents.js";
+import { bindTestRequest, freezeSnapshot, type TestRunOptions } from "./operations/test/request.js";
 import type { MutationReceiptEnvelopeCopy } from "./receipt-store.js";
 import type { ResultOutcome } from "./result-classification.js";
 import type { RunContext } from "./run-context.js";
-import { createRunContext } from "./run-context.js";
 
 // ============================================
 // TYPES & SCHEMAS
@@ -279,13 +277,14 @@ function getBombadilBudgetMs(intensity: AgentConfig["intensity"] | undefined): n
 }
 
 export class TestCapabilitiesOrchestrator {
-  private config: ParsedTestCapabilitiesConfig;
+  private readonly config: ParsedTestCapabilitiesConfig;
   private agents: Map<string, TestAgent> = new Map();
   private predictions: Prediction[] = [];
 
   constructor(config: TestCapabilitiesConfig) {
     this.config = TestCapabilitiesConfigSchema.parse(config);
     validateCapabilityContract(this.config);
+    freezeSnapshot(this.config);
     this.initializeAgents();
   }
 
@@ -333,24 +332,19 @@ export class TestCapabilitiesOrchestrator {
     }
   }
 
-  /**
-   * Run the suite. The kernel mints the {@link RunContext} and passes it in; a library caller
-   * that does not, gets one minted from this config so every mutating agent still runs behind
-   * the ledger and its receipts (architecture review A5, adjudication claim 1).
-   */
+  /** In-memory callers have no file or overrides; policy comes from the suite itself. */
   async run(context?: RunContext): Promise<TestResult> {
-    const runContext =
-      context ??
-      createRunContext({
-        operationId: "test",
-        effect: worstEffect(
-          Object.values(this.config.agents ?? {})
-            .filter((agent) => agent.enabled !== false)
-            .map((agent) => AGENT_EFFECTS[agent.type]),
-        ),
-        config: this.config,
-      });
+    return (await this.runRequest({}, { context })).result;
+  }
 
+  /** Both entry points bind the exact parsed config used to initialize these agents. */
+  protected async runRequest<T extends object>(input: T, options: TestRunOptions) {
+    const request = bindTestRequest(this.config, input, options);
+    const result = await this.runAgents(request.context);
+    return { request, result };
+  }
+
+  private async runAgents(runContext: RunContext): Promise<TestResult> {
     if (this.agents.size === 0) {
       throw new Error(
         "No enabled agents were initialized. Refine the config so at least one supported agent can run.",

@@ -100,9 +100,9 @@ export interface SurfSessionRuntime {
 }
 
 /** Resolve the surf binary, probe it, and refuse a build without the mechanisms a session needs. */
-export function resolveSurfSessionRuntime(): SurfSessionRuntime {
+export function resolveSurfSessionRuntime(options: { cache?: boolean } = {}): SurfSessionRuntime {
   const resolution = resolveSurfRuntimeResolution();
-  const probe = probeSurfRuntime(resolution);
+  const probe = probeSurfRuntime(resolution, options);
   assertSurfExploreMechanisms(resolution, probe);
   return { resolution, probe };
 }

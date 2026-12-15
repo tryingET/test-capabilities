@@ -285,15 +285,30 @@ export function idempotencyKeyFor(
  * claim 2).
  */
 export class MutationLedger {
-  private readonly context: LedgerContext;
-  private readonly operationId: string;
   private readonly written: MutationReceipt[] = [];
   private readonly byKey = new Map<string, MutationReceipt>();
   private readonly attemptLog: AttemptLogEntry[] = [];
 
-  constructor(context: LedgerContext, operationId: string = context.operationId) {
-    this.context = context;
-    this.operationId = operationId;
+  constructor(
+    private readonly context: LedgerContext,
+    private readonly operationId: string = context.operationId,
+  ) {}
+
+  private invocationBound = false;
+
+  /** Bind before the first await: two callers must not share identity, receipts or overrides. */
+  tryBindInvocation(context: LedgerContext): boolean {
+    if (
+      this.invocationBound ||
+      this.context !== context ||
+      this.operationId !== context.operationId ||
+      this.written.length > 0 ||
+      this.attemptLog.length > 0
+    ) {
+      return false;
+    }
+    this.invocationBound = true;
+    return true;
   }
 
   /** This run's receipts, in the order they were opened. */

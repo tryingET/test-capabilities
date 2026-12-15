@@ -158,6 +158,8 @@ The demo uses `examples/demo/cli-demo.mjs` and an equivalent checked-in config a
 
 Run the capability-backed orchestrator path.
 
+Each `test` invocation reads its config once. After `--target` and `--quick`, the same snapshot determines which agents run, their targets, the worst declared effect, origin policy and receipt store. Edits take effect on the **next** invocation. `doctor` checks and effect queries do not grant permission: `test` checks runtime prerequisites and mutation restrictions for itself. An unknown mutation still blocks replay in its store.
+
 ```bash
 test-capabilities test [options]
 test-capabilities test --config examples/demo/test-capabilities.yaml --json

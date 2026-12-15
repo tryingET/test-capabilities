@@ -146,11 +146,13 @@ console.log(demo.summary.health); // 'pass' when the built-in CLI fixture succee
 
 `doctor` is the recommended first diagnostic path for public consumers because it does not require the surf CLI or Bombadil-compatible external tools. It validates package/runtime basics, package version metadata, config shape, and optional CLI target executability without running the target. `init` is the starting-config path: it writes a minimal valid `cli-tester` config and refuses overwrites unless `force` is set. `demo` is the first functional path: it runs the shipped `examples/demo/cli-demo.mjs` fixture through the same `cli-tester` orchestrator path used for real CLI targets. For the primary suite path, `test-capabilities test --json` prints the full `TestOperationResultEnvelope` returned by `executeCliOperation({ command: 'test' }, input)`.
 
+`executeTestOperation(input)` and `executeCliOperation({ command: 'test' }, input)` each resolve a fresh request. The envelope's `input`, `effectiveConfig` and `effect` describe that invocation and are frozen in memory. Edit your own input or the file before the next call; an earlier effect query, `doctor` result or receipt cannot authorize it. A supplied run must be unused and match the current test effect, policy, ledger and receipt store or execution refuses with `config_invalid` before any agent runs. Give each invocation its own run, including concurrent calls.
+
 ---
 
 ## `createTestCapabilities(config)`
 
-Create an orchestrator instance. (`createNexus`, `NexusOrchestrator`, `NexusConfig` and the default export were removed in 0.4.0; use `createTestCapabilities`, `TestCapabilitiesOrchestrator` and `TestCapabilitiesConfig`.)
+Create an orchestrator instance from an in-memory config, not a file reference. Construct another instance to change the suite. Each `run()` binds its own run and rechecks prerequisites. (`createNexus`, `NexusOrchestrator`, `NexusConfig` and the default export were removed in 0.4.0; use `createTestCapabilities`, `TestCapabilitiesOrchestrator` and `TestCapabilitiesConfig`.)
 
 ```typescript
 import { createTestCapabilities } from 'test-capabilities';

@@ -1,8 +1,8 @@
 /**
  * The run: one identity, one receipt store, one ledger, minted by the kernel.
  *
- * Mediated ring. `executeCliOperation` mints a `RunContext` before it resolves an operation's
- * effect class and passes it to `execute`, so every operation - and every operation nested
+ * Mediated ring. `executeCliOperation` resolves the effect class before it mints a
+ * `RunContext` for execution, so every operation - and every operation nested
  * inside one - shares a run id, a ledger and a store (architecture review A5, adjudication
  * claim 1). Nothing below the kernel invents a run.
  *
@@ -269,9 +269,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * `finalizeEnvelope` fills them for every operation the kernel runs.
  */
 /**
- * Resolve an operation's declaration and mint its run in one step. Every entry point uses it -
- * the CLI dispatcher and the library `execute<X>Operation` wrappers alike - so no operation can
- * reach the world without a class (mutation-safety packet, "Declaration points").
+ * Resolve a declaration and mint its run. For `test`, runTestOperation resolves the
+ * declaration directly from its single snapshot before calling createRunContext.
  */
 export function mintOperationContext<TInput extends object>(
   operationId: string,
@@ -414,11 +413,8 @@ function resolveSurfSettings(options: CreateRunContextOptions): RunSurfSettings 
   };
 }
 
-/**
- * Mint the run. Cheap and side-effect free: nothing is created on disk until a mutating step
- * writes its first receipt, so a read-only operation never creates `receipts.dir`.
- */
-export function createRunContext(options: CreateRunContextOptions): RunContext {
+/** Project the run's policy without minting another identity or opening a store. */
+export function resolveRunConfig(options: CreateRunContextOptions): RunConfigView {
   const inputPaths = (options.input ?? {}) as ReceiptsInput;
   const argument =
     CONFIG_SCOPED_OPERATIONS.has(options.operationId) && typeof inputPaths.config === "string"
@@ -430,12 +426,15 @@ export function createRunContext(options: CreateRunContextOptions): RunContext {
   // run. Do not re-read even a partial section or inspect a fallback store on that path.
   const inspection =
     options.operationId === "doctor" && configPath ? inspectConfig(configPath) : undefined;
-  const scoped = inspection
-    ? { ...options, config: options.config ?? inspection.config ?? {} }
-    : options;
-  const receipts = resolveReceiptsSettings(scoped);
-  const config: RunConfigView = {
-    receipts,
+  const scoped = { ...options };
+  if (inspection) scoped.config ??= inspection.config ?? {};
+  // A standalone context factory has no prepared request. Even there the policy
+  // sections must come from the same file contents, not three separate reads.
+  if (options.operationId === "test" && configPath) {
+    scoped.config ??= readConfigReceiptsSection(configPath);
+  }
+  return {
+    receipts: resolveReceiptsSettings(scoped),
     mutation: { allowOrigins: resolveAllowOrigins(scoped) },
     surf: resolveSurfSettings(scoped),
     ...(inspection && argument !== undefined
@@ -443,18 +442,36 @@ export function createRunContext(options: CreateRunContextOptions): RunContext {
       : {}),
     ...(configPath ? { configPath } : {}),
   };
+}
 
+/** Mint without creating the directory; a read-only run never writes a receipt. */
+export function createRunContext(options: CreateRunContextOptions): RunContext {
+  const config = resolveRunConfig(options);
   const context = {
     runId: options.runId ?? randomUUID(),
     startedAt: new Date().toISOString(),
     operationId: options.operationId,
     effect: options.effect,
     config,
-    receiptStore: options.receiptStore ?? new FileReceiptStore(receipts.dir),
+    receiptStore: options.receiptStore ?? new FileReceiptStore(config.receipts.dir),
     adapters: defaultAdapters(),
     ...(options.supersedeReceiptId ? { supersedeReceiptId: options.supersedeReceiptId } : {}),
   } as RunContext;
 
   context.ledger = new MutationLedger(context, options.operationId);
+  if (options.operationId === "test") {
+    // The ledger retains this context across awaits. Seal only run-owned policy,
+    // not caller input, shared declarations or mutable receipt/attempt journals.
+    context.effect = Object.freeze({ ...options.effect });
+    Object.freeze(config.receipts);
+    Object.freeze(config.mutation.allowOrigins);
+    Object.freeze(config.mutation);
+    Object.freeze(config.surf.submit);
+    Object.freeze(config.surf);
+    Object.freeze(config);
+    if (!options.receiptStore) Object.freeze(context.receiptStore);
+    Object.freeze(context);
+  }
+
   return context;
 }

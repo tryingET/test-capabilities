@@ -930,7 +930,7 @@ async function runSurfExploreOperation(
     throw new Error("Surf explore target must be a valid URL.");
   }
 
-  const runtime = resolveSurfSessionRuntime();
+  const runtime = resolveSurfSessionRuntime({ cache: context.operationId !== "test" });
   const a11yMode = parseA11ySnapshotMode(normalized.a11ySnapshot);
   const queue: Array<{ url: string; depth: number }> = [{ url: normalizedTargetUrl, depth: 1 }];
   const scheduled = new Set<string>([

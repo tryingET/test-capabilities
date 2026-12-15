@@ -7,6 +7,7 @@ import {
   type RegisteredOperation,
   resolveCliRoute,
 } from "./dispatch-manifest.js";
+import { runTestOperation } from "./test-operation.js";
 import type {
   CliOperationInputUnion,
   CliOperationResult,
@@ -123,7 +124,13 @@ export async function executeCliOperation(
 ): Promise<CliOperationResult> {
   const manifestEntry = requireManifestEntry(route);
   const operation = requireRegisteredOperation(manifestEntry);
+  // `test` needs the full effective config to classify and mint the run. Its public
+  // effect query is a separate preflight, not a way to pass authority to execute.
+  if (operation.id === "test") {
+    return runTestOperation(rawInput, { supersedeReceiptId: options.supersedeReceiptId });
+  }
   const normalizedInput = operation.inputSchema.parse(rawInput);
+
   const context: RunContext = mintOperationContext(
     operation.id,
     operation.effect,
