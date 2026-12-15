@@ -167,6 +167,24 @@
       "activation_requirements": []
     },
     {
+      "id": "cli:explain",
+      "name": "explain command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/explain_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+        "commands": ["npm test", "npm run consumer:smoke", "test-capabilities explain --help"]
+      },
+      "attach_points": [
+        "src/core/saved-result.ts",
+        "src/core/determination.ts",
+        "bin/test-capabilities"
+      ],
+      "activation_requirements": []
+    },
+    {
       "id": "cli:heal",
       "name": "heal command",
       "surface_kind": "cli-command",

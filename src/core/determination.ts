@@ -25,7 +25,7 @@ import { OUTCOME_BASES, OUTCOME_CLASSES } from "./result-classification.js";
  * The four states a run can reach.
  *
  * - `verified`: the run obtained evidence that the target works.
- * - `failed`: the run obtained evidence that the target is broken.
+ * - `failed`: the run encountered a fault or blocking finding, not necessarily a target failure.
  * - `unverified`: the run obtained no evidence either way (an undeclared empty payload, a
  *   self-contradictory reply, or no measured coverage at all).
  * - `indeterminate`: a step that may have changed the target never reported an outcome, so
@@ -90,7 +90,9 @@ const VALUE_PRECEDENCE: readonly DeterminationValue[] = [
   "verified",
 ];
 
-function countBases(outcomes: readonly ResultOutcome[]): Record<OutcomeBasis, number> {
+function countBases(
+  outcomes: readonly Pick<ResultOutcome, "basis">[],
+): Record<OutcomeBasis, number> {
   const counts = Object.fromEntries(OUTCOME_BASES.map((entry) => [entry, 0])) as Record<
     OutcomeBasis,
     number
@@ -121,6 +123,14 @@ function declarationSummary(context: DeterminationContext): string {
 export function determineRun(
   outcomes: readonly ResultOutcome[],
   context: DeterminationContext = {},
+): Determination {
+  return determineFromBases(outcomes, context);
+}
+
+/** Internal replay also accepts redacted steps, without fabricating a full ResultOutcome. */
+export function determineFromBases(
+  outcomes: readonly Pick<ResultOutcome, "basis">[],
+  context: DeterminationContext,
 ): Determination {
   const bases = countBases(outcomes);
   const blocking = context.blockingFindings ?? 0;

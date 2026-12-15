@@ -18,6 +18,7 @@ if (
   !["capabilities", "doctor", "help"].includes(args[0]) &&
   !args.includes("inspect") &&
   !args.includes("plan") &&
+  !args.includes("explain") &&
   !args.includes("--help") &&
   !args.includes("-h")
 ) {
@@ -47,11 +48,17 @@ const {
   toErrorEnvelope,
 } = await import(runtimeModuleUrl("index.js"));
 
-const { program, command } = createCliParser(VERSION);
+const { program, command, savedResult } = createCliParser(VERSION);
+const { captureError, captureResult, invalidUsage } = savedResult;
+const captureFlags = args.filter((arg) => arg === "--capture" || arg.startsWith("--capture="));
+const wantsCapture = captureFlags.length > 0;
 
 // Commander normally echoes unknown options, which could be hostile directory names.
 command("inspect").configureOutput({
   writeErr() {
+    if (args[0] === "explain" || wantsCapture) {
+      exitWithError(invalidUsage(args[0] === "explain"), null, "", { json: args.includes("--json") });
+    }
     const usage = args[0] === "plan" ? "Use plan [directory] OR plan --config FILE [--json]." : "Use inspect [directory] [--json].";
     const error = new FrameworkError("unsupported_option", usage);
     exitWithError(error, null, "", { json: args.includes("--json") });
@@ -250,7 +257,12 @@ command("demo").action(async (options) => {
   }
 });
 
-command("test").action(async (options) => {
+command("test").action(async (options, parsed) => {
+  if (wantsCapture && (captureFlags.length !== 1 || !options.capture || !options.json ||
+    options.supersedeReceipt !== undefined || parsed.args.length)) {
+    program.error("Invalid capture request.");
+  }
+
   const shouldPrintJson = Boolean(options.json);
   if (!shouldPrintJson) {
     await showBanner();
@@ -270,18 +282,20 @@ command("test").action(async (options) => {
     const output = await executeCliOperation({ command: "test" }, options, {
       supersedeReceiptId: options.supersedeReceipt,
     });
-    if (shouldPrintJson) {
+    if (options.capture) {
+      const { bytes, pins } = captureResult(output, VERSION);
+      process.stderr.write(`${JSON.stringify(pins)}\n`);
+      process.stdout.write(bytes);
+    } else if (shouldPrintJson) {
       console.log(JSON.stringify(output, null, 2));
     } else {
       spinner?.succeed(`Testing complete (${output.summary.health}).`);
       printSuiteSummary(output.summary);
     }
 
-    if (output.summary.health !== "pass") {
-      process.exit(1);
-    }
+    if (output.summary.health !== "pass") process.exitCode = 1;
   } catch (error) {
-    exitWithError(error, spinner, "Testing failed!", { json: shouldPrintJson });
+    exitWithError(options.capture ? captureError(error) : error, spinner, "Testing failed!", { json: shouldPrintJson });
   }
 });
 
@@ -507,6 +521,6 @@ command("report").action(async () => {
 
 program.parseAsync(process.argv).catch((error) => {
   exitWithError(error, null, "Command failed!", {
-    json: ["inspect", "plan"].includes(args[0]) && args.includes("--json"),
+    json: ["inspect", "plan", "explain"].includes(args[0]) && args.includes("--json"),
   });
 });

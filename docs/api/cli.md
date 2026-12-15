@@ -50,6 +50,62 @@ support. The [generated help](cli-help.generated.md) uses the same flag declarat
 
 ---
 
+## Capture and recovery
+
+**Capture is execution.** Only for a test you are already authorized to run, request a
+[saved envelope](../../schemas/testcapabilities.saved-result.v1.schema.json) instead of the
+full result. Preserve any `--expect-plan` check. Use private destinations in trusted directories
+and never overwrite an old result. For example, with a separate trusted record for stderr:
+
+```bash
+# One invocation only. Set pins to a fresh path in your independent record store.
+(umask 077; set -C; test-capabilities test --config suite.yaml --capture --json >run.json 2>"${pins:?}")
+```
+
+A finalized run writes one compact UTF-8 document including a final LF to stdout and one
+`{"runId":"…","sha256":"…"}` record to stderr. Keep those original identifiers with the
+approved request, independently of the result. Do not mix streams, reformat the file, recover
+pins from it, or use the most recent file. A digest binds the exact bytes to the separately
+retained record. **It is not a signature**: trust the original capture and record keeper, not
+an arbitrary pair supplied together. The projection omits configuration, paths, target names,
+raw observations, free text and receipt contents. Plain `test --json` may contain sensitive
+data and is **not** this format.
+
+Exit 0 means the test determination was `verified`; 1 can also carry a complete `failed`,
+`unverified` or `indeterminate` result. An `error` instead of a saved envelope is **not a run
+verdict**. If the command or a write was interrupted, assume effects may already have occurred.
+Do not try to finish a partial document or repeat the test. Without both original identifiers
+and the complete file, stop. Preserve evidence and locks for the operator.
+
+```bash
+# Offline, after retrieving the two expected values from the original trusted record:
+test-capabilities explain run.json --run-id "$run_id" --sha256 "$sha256" --json
+```
+
+`explain` reads only the named local result (regular file, no final symlink, at most 256 KiB).
+It checks the pins, format, schema, same producer version, timestamp and consistency with the
+kernel determination rules. It does not discover a project, consult the receipt store, probe a
+target, restore a job or authorize another attempt. Exit 0 means an
+[explanation](../../schemas/testcapabilities.explain.v1.schema.json) was produced, **not** that
+the test passed. Omit `--json` for text. On error (exit 1), no determination is supplied.
+
+- Read `saved.runId`, `capturedAt`, declared `effect`, `observed.steps` (source, class, basis),
+  coverage, blocking findings and `determination` (value, basis, candidates) together. The
+  report is `historical_only`, even for a recent capture. `ageSeconds` describes age, not
+  freshness. No expiry test can establish current state. Future captures are refused.
+- `verified` covers only the recorded checks. A silent exit 0 without declared evidence is
+  `unverified`; a settled receipt alone never proves behavior. For `failed`, inspect
+  `observed.issues`: a `refusal` or `runtime_fault` does **not** establish `target_failure`.
+  Issues may coexist. `inconclusive` identifies missing or contradictory evidence.
+- `indeterminate` means a possible effect remains unresolved. A separate failure takes
+  precedence, so **always** check `observed.effectUnresolved`, even on `failed`. It describes
+  this run, not the absence of earlier outstanding attempts. Preserve any `attempting` or
+  `unknown` lock. Only the operator can resolve uncertainty by independent inspection.
+- Read `uncertainty` and follow `nextSteps[].actor`: agents can inspect existing evidence;
+  operator steps require a person. None grants permission. Never retry or supersede automatically.
+
+---
+
 ## Static test planning
 
 ```bash
@@ -317,9 +373,10 @@ Supported options:
 | `--quick` | Disable quantum and prediction overlays; enabled sensors still run | `false` |
 | `--supersede-receipt <receipt_id>` | Explicit operator decision only after inspection, never an automatic retry | unset |
 | `--json` | Print the full machine-readable operation envelope for agents/CI instead of the banner and human summary | `false` |
+| `--capture` | With `--json`, replace that full output with a [redacted saved result](#capture-and-recovery). Cannot supersede receipts. | `false` |
 
 Important:
-- `--json` emits the same `TestOperationResultEnvelope` returned by `executeCliOperation({ command: 'test' }, input)`, including `operationId`, normalized `input`, `effectiveConfig`, `summary`, and the full orchestrator `result`
+- `--json` without `--capture` emits the same `TestOperationResultEnvelope` returned by `executeCliOperation({ command: 'test' }, input)`, including `operationId`, normalized `input`, `effectiveConfig`, `summary`, and the full orchestrator `result`
 - the supported orchestrator agents are `bombadil`, `surf`, and `cli-tester`; `terminal-fuzzer` is experimental and `api-fuzzer` unsupported
 - a URL `--target` does **not** replace `targets.cli` when `cli-tester` is still enabled for the run
 - `test --quick --target https://...` still works when an enabled `bombadil` or `surf` agent is the active web consumer
@@ -660,6 +717,7 @@ These are manifest implementation statuses. The `surf` group is not an operation
 | Surface | Status |
 |---------|--------|
 | `capabilities` | implemented |
+| `explain` | implemented |
 | `plan` | implemented |
 | `inspect` | implemented |
 | `doctor` | implemented |

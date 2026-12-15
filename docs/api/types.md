@@ -26,7 +26,7 @@ shape. `CAPABILITIES_SCHEMA_VERSION` identifies it. `capabilities` is a `CliComm
 `CliRoute` for dispatch. No operation envelope, run id or target evidence is created. See the
 [CLI reference](cli.md) for action-specific flag behavior and the `not_checked` assessment.
 `createCliParser(version)` builds a fresh Commander parser for help inspection (for example,
-`command("test").helpInformation()` on its return value). Only static discovery, planning and inspection are bound;
+`command("test").helpInformation()` on its return value). Only static discovery, planning, inspection and offline explanation are bound;
 the executable wires the operation handlers. Use `executeCliOperation` for library dispatch.
 
 ### Test planning
@@ -422,6 +422,16 @@ interface TestResult {
 }
 ```
 
+### Saved result and explanation
+
+`test --capture --json` is an output option, not an operation input. Its
+[closed projection](../../schemas/testcapabilities.saved-result.v1.schema.json) contains the
+original test run ID, a reduced determination without free text and typed observations, not the
+full envelope. `explain` is a static `CliCommand`, not a `CliRoute`. The
+[explanation](../../schemas/testcapabilities.explain.v1.schema.json) embeds that projection
+under `saved`. The CLI also checks byte identity, version and cross-field consistency beyond
+these structural schemas. See [capture and recovery](cli.md#capture-and-recovery).
+
 ### `TestOperationResultEnvelope`
 
 `test-capabilities test --json` prints this full envelope without the banner or spinner output, so agents and CI can consume the same structured result that the operation kernel returns.
@@ -469,6 +479,7 @@ interface Finding {
   recommendation: string;
   timestamp: Date;
   outcome?: ResultOutcome;          // the classified outcome this finding was raised from
+  issue?: 'refusal' | 'runtime_fault' | 'target_failure' | 'unknown_effect' | 'inconclusive';
   frameRootCause?: FrameRootCause;  // why an element could not be reached (slice S8)
 }
 ```

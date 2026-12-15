@@ -8,7 +8,9 @@ export function checkShape(schema, value, key) {
     if (node.const) return assert.equal(value, node.const, key);
     if (node.enum) return assert.ok(node.enum.includes(value), `${key}: ${value}`);
     const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
-    assert.ok([node.type].flat().includes(type), key);
+    if (node.type === "integer") assert.ok(Number.isInteger(value), key);
+    else assert.ok([node.type].flat().includes(type), key);
+
     if (node.minLength) assert.ok(value.length >= node.minLength, key);
     if (type === "array")
       for (const [i, v] of value.entries()) check(node.items, v, `${key}[${i}]`);

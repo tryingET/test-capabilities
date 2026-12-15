@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.explain.v1.schema.json",
+  "title": "Historical explanation of one explicitly identified saved result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "saved",
+    "sha256",
+    "ageSeconds",
+    "scope",
+    "authorization",
+    "uncertainty",
+    "nextSteps"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "testcapabilities.explain.v1"
+    },
+    "saved": {
+      "$ref": "testcapabilities.saved-result.v1.schema.json"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ageSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "scope": {
+      "const": "historical_only"
+    },
+    "authorization": {
+      "const": "not_granted"
+    },
+    "uncertainty": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "nextSteps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["actor", "instruction"],
+        "properties": {
+          "actor": {
+            "enum": ["agent", "operator"]
+          },
+          "instruction": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "minItems": 1
+    }
+  }
+}

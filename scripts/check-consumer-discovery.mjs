@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -143,6 +144,36 @@ export function checkConsumerDiscovery({
     plan.agents.map((a) => a.type),
   );
   assert.equal(actual.input.expectPlan, argv[2].split("=")[1]);
+
+  // One new authorized local --help probe, then only offline reads of its redacted result.
+  const capture = run(binPath, [...argv, "--capture"], isolated);
+  const saved = JSON.parse(capture.stdout);
+  const pins = JSON.parse(capture.stderr);
+  assert.notEqual(saved.runId, actual.runId);
+  assert.deepEqual(pins, {
+    runId: saved.runId,
+    sha256: createHash("sha256").update(capture.stdout).digest("hex"),
+  });
+  assert.doesNotMatch(capture.stdout + capture.stderr, /Consumer CLI Smoke|planned\.yaml/);
+  assert.equal(saved.schemaVersion, "testcapabilities.saved-result.v1");
+  assert.ok(packedFiles.includes(`schemas/${saved.schemaVersion}.schema.json`));
+  const file = path.join(tempDir, "consumer.saved.json");
+  writeFileSync(file, capture.stdout, { mode: 0o600, flag: "wx" });
+  const explain = ["explain", file, "--json", "--sha256", pins.sha256, "--run-id"];
+  const report = JSON.parse(run(binPath, [...explain, pins.runId], isolated).stdout);
+  assert.equal(report.schemaVersion, "testcapabilities.explain.v1");
+  assert.ok(packedFiles.includes(`schemas/${report.schemaVersion}.schema.json`));
+  assert.deepEqual(report.saved, saved);
+  assert.equal(report.saved.determination.value, "verified");
+  assert.deepEqual(report.saved.observed.steps, [
+    { source: "cli", class: "success", basis: "evidence" },
+  ]);
+  assert.equal(report.scope, "historical_only");
+  assert.equal(report.authorization, "not_granted");
+  runFailure(binPath, [...explain, randomUUID()], /saved_result_identity/, isolated);
+  writeFileSync(file, capture.stdout.slice(0, -1));
+  runFailure(binPath, [...explain, pins.runId], /saved_result_invalid/, isolated);
+
   writeFileSync(
     planned,
     readFileSync(config, "utf8").replace("Consumer CLI Smoke", "Changed suite"),

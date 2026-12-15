@@ -21,6 +21,13 @@ import type {
   OperationStatus,
   SurfAction,
 } from "./operations/types.js";
+import {
+  captureError,
+  captureResult,
+  explainResult,
+  explanationText,
+  invalidUsage,
+} from "./saved-result.js";
 
 export const CAPABILITIES_SCHEMA_VERSION = "testcapabilities.capabilities.v1";
 
@@ -112,8 +119,8 @@ function operationFlags(
   const result: Flag[] = [];
   for (const option of options) {
     const key = option.attributeName();
-    // The test handler passes this to the run context, not to the parsed operation input.
-    const dispatch = id === "test" && key === "supersedeReceipt";
+    // Run context and output flags do not belong in the operation input.
+    const dispatch = id === "test" && (key === "supersedeReceipt" || key === "capture");
     if (keys.has(key) || dispatch) {
       result.push(flag(option, guards[key] === "unsupported" ? "unsupported" : support));
     } else if (id === "surf.explore" && key === "config") {
@@ -149,6 +156,22 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       support: "unsupported",
       effect: null,
       flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
+    };
+  if (command === "explain")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: {
+        effect: "read_only",
+        reason: "One explicit local saved result. No target or receipt lookup.",
+      },
+      prerequisites:
+        "test --capture --json stdout file and both independent stderr pins from that run.",
+      evidenceLimit: "Historical observation only, not authenticity, current state or permission.",
+      nextCheck:
+        "Stop on missing or mismatched evidence. Operator resolves unknown effects; never retry.",
+      flags: parser.options.map((option) => flag(option, "supported")),
     };
   if (command === "plan")
     return {
@@ -298,7 +321,7 @@ function human(catalog: CapabilityDiscovery) {
   for (const route of catalog.routes) {
     const name = route.action ? `${route.command} ${route.action}` : route.command;
     lines.push(`${name} ${label(route)}`);
-    if (route.kind === "operation" || route.command === "inspect" || route.command === "plan")
+    if (route.kind === "operation" || ["inspect", "plan", "explain"].includes(route.command))
       lines.push(detail(route));
   }
   lines.push("", "Sensors:");
@@ -358,6 +381,10 @@ export function createCliParser(version: string) {
   command("capabilities").action((options) => {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
   });
+  command("explain").action((file, options) => {
+    const report = explainResult(file, options, version);
+    console.log(options.json ? JSON.stringify(report, null, 2) : explanationText(report));
+  });
   command("plan").action(async (directory, options) => {
     const report = await planTest({ directory, config: options.config });
     console.log(options.json ? JSON.stringify(report, null, 2) : planText(report));
@@ -366,5 +393,5 @@ export function createCliParser(version: string) {
     const report = inspectProject(directory);
     console.log(options.json ? JSON.stringify(report, null, 2) : inspectionText(report));
   });
-  return { program, command };
+  return { program, command, savedResult: { captureError, captureResult, invalidUsage } };
 }

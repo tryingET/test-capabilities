@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.saved-result.v1.schema.json",
+  "title": "Redacted historical test result (not proof of authenticity or current state)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "producerVersion",
+    "operationId",
+    "runId",
+    "capturedAt",
+    "effect",
+    "observed",
+    "determination"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "testcapabilities.saved-result.v1"
+    },
+    "producerVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operationId": {
+      "const": "test"
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "effect": {
+      "enum": ["read_only", "mutating"]
+    },
+    "observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps",
+        "issues",
+        "blockingFindings",
+        "coverageStatus",
+        "coverage",
+        "effectUnresolved"
+      ],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "class", "basis"],
+            "properties": {
+              "source": {
+                "enum": ["cli", "surf", "http", "bombadil", "cdp"]
+              },
+              "class": {
+                "enum": [
+                  "success",
+                  "declared_empty",
+                  "empty",
+                  "error",
+                  "timeout",
+                  "spawn_failed",
+                  "unclassifiable"
+                ]
+              },
+              "basis": {
+                "enum": ["evidence", "fault", "no_evidence", "contradiction", "indeterminate"]
+              }
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "enum": ["refusal", "runtime_fault", "target_failure", "unknown_effect", "inconclusive"]
+          },
+          "uniqueItems": true,
+          "maxItems": 5
+        },
+        "blockingFindings": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "coverageStatus": {
+          "enum": ["verified", "partial", "unmeasured"]
+        },
+        "coverage": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "effectUnresolved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "determination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "basis", "candidates"],
+      "properties": {
+        "value": {
+          "enum": ["verified", "failed", "unverified", "indeterminate"]
+        },
+        "basis": {
+          "enum": ["evidence", "fault", "no_evidence", "contradiction", "indeterminate"]
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "enum": ["verified", "failed", "unverified", "indeterminate"]
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

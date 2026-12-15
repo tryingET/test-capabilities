@@ -28,6 +28,25 @@ the envelope.
 
 ---
 
+## Saved results
+
+For [capture and recovery](cli.md#capture-and-recovery), an `error` envelope never conveys a
+verdict. `error.details.kind` distinguishes `refusal` from `runtime_fault`. A completed test,
+even one that failed, instead carries `observed.issues` to separate those causes from a
+`target_failure`. Never infer the cause or the state of a target from the process exit.
+
+| Code | Meaning and safe response |
+|------|---------------------------|
+| `capture_failed` | Runtime fault. Execution may have started. Keep the original artifacts and locks. Do not rerun. |
+| `saved_result_unreadable` | Runtime fault. Check access to the original file, not the target. |
+| `saved_result_identity` | Refused. Check the original independent run ID, digest syntax and producer version. |
+| `saved_result_invalid` | Refused. Wrong bytes, malformed or unsupported evidence, unsafe file or inconsistent determination. Do not repair or rehash. |
+
+Missing required flags or supersession with capture are `unsupported_option`. Stop on missing
+proof. Ask the operator to resolve any uncertain effect, even if an earlier test process exited.
+
+---
+
 ## Error shape
 
 Every failure the runtime raises carries a registered code (`src/core/error-codes.ts`) on a

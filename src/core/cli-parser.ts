@@ -10,6 +10,17 @@ export function declareCli(version: string) {
     .name("test-capabilities")
     .description("Fail-closed testing capability framework")
     .version(version);
+  const once = (pin: string, previous: string | undefined) => {
+    if (previous !== undefined) program.error("Supply one identity per flag.");
+    return pin;
+  };
+  program
+    .command("explain <file>")
+    .allowExcessArguments(false)
+    .description("Explain one saved test --capture result offline; never retry or consult receipts")
+    .requiredOption("--run-id <uuid>", "Expected original test run ID", once)
+    .requiredOption("--sha256 <digest>", "Expected original saved bytes digest", once)
+    .option("--json", "Print a versioned historical explanation, not a new verdict");
   program
     .command("plan [directory]")
     .allowExcessArguments(false)
@@ -91,6 +102,10 @@ export function declareCli(version: string) {
     .option("--fail-threshold <level>", "Fail threshold (low|medium|high|critical)")
     .option("--upload-artifacts", "Cloud artifact upload")
     .option("--report <dir>", "Report output directory")
+    .option(
+      "--capture",
+      "With --json, emit a redacted saved result instead; retain runId and sha256 from stderr separately. No supersession.",
+    )
     .option("--json", "Print the full machine-readable operation envelope");
 
   program

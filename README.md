@@ -83,6 +83,13 @@ Project hints never select a test. Read `stopReasons`, the ordered `checks`, eac
 its argument array includes a freshness check, not a grant. Never join it into shell text.
 See [static test planning](docs/api/cli.md#static-test-planning) for limits and refusal cases.
 
+To keep a result from **one authorized test**, add `--capture --json`. Save stdout unchanged
+and keep the run ID and SHA-256 from stderr separately. After interruption, use
+`test-capabilities explain FILE --run-id UUID --sha256 DIGEST --json` to read that result offline.
+It explains what was observed then, not what works now. Missing evidence or an unknown effect?
+Stop, preserve receipts and involve the operator. **Never rerun to recover a missing result.**
+See [capture and recovery](docs/api/cli.md#capture-and-recovery).
+
 `<command> --help` marks compatibility syntax, including `predict`, `visualize`, `report` and
 `test --autonomous` / `--self-heal`, as unsupported. These fail closed. Surf shares one parser:
 check the action labels (`--file` is for flow; explore ignores `--config`). Neither a parseable flag
@@ -105,7 +112,7 @@ can pass even if the configured executable is missing. Read `preflight.status` (
 This checks local prerequisites only. **It does not run the target, grant permission or verify it.**
 Stop on an uncertain outcome. See `schemas/testcapabilities.doctor-test.v1.schema.json` in the package.
 
-Except for static discovery, inspection, planning and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
+Except for static discovery, inspection, planning, offline explanation and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
 That registry owns the supported routes, their input schemas, their executors, and their structured result shapes so the CLI wrapper stays thin.
 For Surf-backed web exploration, the runtime is the upstream [nicobailon/surf-cli](https://github.com/nicobailon/surf-cli) CLI (`surf`, v2.20.0 or later), which carries typed page readiness (`wait.ready`/`page.readiness`), owned-tab extraction (`extract`) and `frame.diagnose` upstream (v2.18.0 needed the `feat/site-independent-mechanisms` branch for them). The supported orchestrator resolves it through `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, probes `surf --version` and `surf --help-full`, and refuses to explore with a build that lacks `wait.ready` or `extract` instead of degrading silently. The retired `surf-go` fork is not supported: `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed with a retirement message. `surf explore` opens its own tab (`tab.new`), gates it with `wait.ready` (login, challenge, not-found, error and timeout states refuse the page with the surf error code), runs explicit browser-state/DOM probes through `js`, extracts same-origin links through `extract` for bounded `--depth` exploration from 1-3, closes the tab, and reports graded user-flow coverage from verified probe counts; empty output, non-JSON output, and probe results without a matching browser-state URL fail closed as unverified coverage. The `SURF_SOCKET` environment variable is passed through to the surf CLI unchanged.
 For Bombadil-backed web exploration, the supported orchestrator resolves the binary through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`.
@@ -122,6 +129,7 @@ Packed npm consumers should treat Bombadil as an external tool requirement: the 
 
 | Surface | Status | Notes |
 |---------|--------|-------|
+| `explain` command | Implemented | Read one pinned, redacted saved test result without running any checks or consulting receipts |
 | `capabilities` command | Implemented | Static command, flag and sensor catalog; no runtime probes or run envelope |
 | `doctor` command | Implemented | Zero-external-dependency package and environment diagnostics; optional surf CLI/Bombadil-compatible runtimes warn when absent instead of failing; a found surf CLI is probed for version, mechanisms and `surf doctor` socket/manifest state |
 | `init` command | Implemented | Generates a minimal valid `test-capabilities.yaml` for the zero-external-dependency `cli-tester` path and refuses overwrites without `--force` |

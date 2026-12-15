@@ -223,6 +223,7 @@ function fuzzResult(
       {
         id: agent + (violation ? "-property-violation" : "-runtime-failed"),
         type: "bug",
+        issue: violation ? "target_failure" : "runtime_fault",
         severity: violation ? "high" : "critical",
         component,
         description: violation
@@ -255,6 +256,7 @@ function fuzzRefusal(
     findings: [
       {
         id: `${agent}-${shape.id}`,
+        issue: shape.issue,
         type: "bug",
         severity: shape.severity,
         component,
@@ -320,6 +322,7 @@ function missingTarget(
     findings: [
       {
         id: `${agentName}-missing-${component}-target`,
+        issue: "refusal",
         type: "bug",
         severity: "critical",
         component,
@@ -427,6 +430,7 @@ export class SurfAgent implements TestAgent {
         findings: [
           {
             id: `${this.agentName}-missing-web-target`,
+            issue: "refusal",
             type: "bug",
             severity: "critical",
             component: "web",
@@ -489,6 +493,7 @@ export class SurfAgent implements TestAgent {
       findings: [
         {
           id: `${this.agentName}-${shape.id}`,
+          issue: shape.issue,
           type: "bug",
           severity: shape.severity,
           component: "web",

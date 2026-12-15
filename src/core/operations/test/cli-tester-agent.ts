@@ -55,6 +55,7 @@ export class CliTesterAgent implements TestAgent {
         findings: [
           {
             id: `${this.agentName}-missing-cli-target`,
+            issue: "refusal",
             type: "bug",
             severity: "critical",
             component: "cli",
@@ -107,6 +108,7 @@ export class CliTesterAgent implements TestAgent {
         findings: [
           {
             id: `${this.agentName}-${shape.id}`,
+            issue: shape.issue,
             type: "bug",
             severity: shape.severity,
             component: "cli",
@@ -141,6 +143,7 @@ export class CliTesterAgent implements TestAgent {
       findings: [
         {
           id: `${this.agentName}-spawn-failed`,
+          issue: "runtime_fault",
           type: "bug",
           severity: "critical",
           component: "cli",

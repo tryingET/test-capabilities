@@ -30,6 +30,10 @@ export const CLI_ERROR_CODES = [
   "config_not_found",
   "inspect_root_invalid",
   "plan_mismatch",
+  "capture_failed",
+  "saved_result_identity",
+  "saved_result_invalid",
+  "saved_result_unreadable",
   /** the framework raised an error the registry does not name yet; never a target verdict */
   "unclassified_error",
 ] as const;

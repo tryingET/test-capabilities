@@ -51,13 +51,7 @@ export const AGENT_EFFECTS: Record<
 
 /** The shape every refusal finding is rendered from: one id, one severity, one instruction. */
 export interface AgentRefusalShape {
-  id: string;
-  severity: Finding["severity"];
-  description: string;
-  recommendation: string;
-}
-
-export interface AgentRefusalShape {
+  issue: NonNullable<Finding["issue"]>;
   id: string;
   severity: Finding["severity"];
   description: string;
@@ -82,6 +76,7 @@ export function describeLedgerRefusal(
   if (code === "mutation_origin_not_allowed") {
     return {
       id: "origin-not-allowed",
+      issue: "refusal",
       severity: "critical",
       description: `Refused to fuzz ${subject}: the origin is not in mutation.allowOrigins [${code}]`,
       recommendation:
@@ -91,6 +86,7 @@ export function describeLedgerRefusal(
   if (code === "mutation_replay_refused") {
     return {
       id: "mutation-replay-refused",
+      issue: "refusal",
       severity: "critical",
       description: `Refused to repeat the bounded fuzz of ${subject}: an earlier attempt is still in doubt [${code}]`,
       recommendation:
@@ -100,6 +96,7 @@ export function describeLedgerRefusal(
   if (code === "mutation_receipts_ephemeral") {
     return {
       id: "receipts-ephemeral",
+      issue: "refusal",
       severity: "critical",
       description: `Refused to fuzz ${subject}: the receipt store does not survive this run [${code}]`,
       recommendation:
@@ -109,6 +106,7 @@ export function describeLedgerRefusal(
   if (code === "mutation_outcome_unknown") {
     return {
       id: "outcome-unknown",
+      issue: "unknown_effect",
       severity: "critical",
       description: `The bounded fuzz of ${subject} reported no outcome [${code}]`,
       recommendation:
@@ -117,6 +115,7 @@ export function describeLedgerRefusal(
   }
   return {
     id: "runtime-failed",
+    issue: "runtime_fault",
     severity: "critical",
     description: `Bombadil runtime could not complete against ${subject}`,
     recommendation: BOMBADIL_RUNTIME_RECOMMENDATION[component],
@@ -144,6 +143,7 @@ export function describeSurfRefusal(
     // that reported no id) has no classified outcome and keeps the pre-S4 wording.
     return {
       id: "runtime-failed",
+      issue: "runtime_fault",
       severity: "critical",
       description: `Surf runtime could not complete against ${url}`,
       recommendation: SURF_RUNTIME_RECOMMENDATION,
@@ -153,6 +153,7 @@ export function describeSurfRefusal(
   if (outcome.basis === "no_evidence") {
     return {
       id: "no-evidence",
+      issue: "inconclusive",
       severity: "critical",
       description: `Surf produced no browser evidence for ${url} [${outcome.code}]`,
       recommendation:
@@ -163,6 +164,7 @@ export function describeSurfRefusal(
   if (outcome.basis === "contradiction") {
     return {
       id: "unclassifiable",
+      issue: "inconclusive",
       severity: "critical",
       description: `Surf answered ${url} with a reply the result contract cannot classify [${outcome.code}]`,
       recommendation:
@@ -173,6 +175,7 @@ export function describeSurfRefusal(
   if (outcome.basis === "indeterminate") {
     return {
       id: "outcome-unknown",
+      issue: "unknown_effect",
       severity: "critical",
       description: `Surf could not report an outcome for ${url} [${outcome.code}]`,
       recommendation:
@@ -183,6 +186,7 @@ export function describeSurfRefusal(
   if (outcome.class === "spawn_failed" || outcome.class === "timeout") {
     return {
       id: "runtime-failed",
+      issue: "runtime_fault",
       severity: "critical",
       description: `Surf runtime could not be executed against ${url} [${outcome.code}]`,
       recommendation: SURF_RUNTIME_RECOMMENDATION,
@@ -192,6 +196,7 @@ export function describeSurfRefusal(
   if (SURF_PAGE_REFUSAL_CODES.has(outcome.code)) {
     return {
       id: `page-${outcome.code}`,
+      issue: "refusal",
       severity: "high",
       description: `Surf could not reach a settled page state on ${url} [${outcome.code}]`,
       recommendation:
@@ -201,6 +206,7 @@ export function describeSurfRefusal(
 
   return {
     id: "command-failed",
+    issue: "inconclusive",
     severity: "critical",
     description: `Surf reported a failure while exploring ${url} [${outcome.code}]`,
     recommendation:
@@ -225,6 +231,7 @@ export function describeCliOutcome(
   if (outcome.basis === "no_evidence") {
     return {
       id: "empty-result",
+      issue: "inconclusive",
       severity: "high",
       description: `CLI smoke command produced no output: ${commandDisplay} [${outcome.code}]`,
       recommendation: `The command exited successfully and wrote nothing, so the run obtained no evidence about '${target}'. Point targets.cli at a command that prints, or declare the shape with '${declarationKey}: { output: empty }' (add empty_marker when the command prints a fixed no-results line).`,
@@ -234,6 +241,7 @@ export function describeCliOutcome(
   if (outcome.basis === "contradiction") {
     return {
       id: "unclassifiable",
+      issue: "inconclusive",
       severity: "critical",
       description: `CLI smoke command answered with a reply the result contract cannot classify: ${commandDisplay} [${outcome.code}]`,
       recommendation:
@@ -244,6 +252,7 @@ export function describeCliOutcome(
   if (outcome.basis === "indeterminate") {
     return {
       id: "outcome-unknown",
+      issue: "unknown_effect",
       severity: "critical",
       description: `CLI smoke command never reported an outcome: ${commandDisplay} [${outcome.code}]`,
       recommendation:
@@ -253,6 +262,7 @@ export function describeCliOutcome(
 
   return {
     id: "help-failed",
+    issue: outcome.class === "error" ? "target_failure" : "runtime_fault",
     severity: "critical",
     description: `CLI smoke command failed: ${commandDisplay} [${outcome.code}]`,
     recommendation: `Ensure '${target}' is executable and '--help' exits successfully.`,

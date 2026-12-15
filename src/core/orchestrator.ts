@@ -50,10 +50,10 @@ export interface Finding {
   /**
    * The classified outcome this finding was raised from (result-classification packet,
    * "Backwards compatibility"). Optional: a finding without one is a legacy finding and the
-   * healer accepts it with a `legacy_evidence` note. `outcome.basis` is the attribution axis -
-   * only `fault` says the target is broken.
+   * healer accepts it with a `legacy_evidence` note. A fault alone cannot identify its source.
    */
   outcome?: ResultOutcome;
+  issue?: "refusal" | "runtime_fault" | "target_failure" | "unknown_effect" | "inconclusive";
   /**
    * Why an element this finding is about could not be reached (slice S8; architecture review
    * A20). This typed field is authoritative: `inferRootCauseClass` and the healer read
@@ -818,7 +818,7 @@ function findingEvidence(findings: Finding[]): string[] {
  * do so through the determination's `unverified`/`indeterminate` value instead of `failed`.
  * A legacy finding without an outcome keeps the pre-S4 meaning and blocks.
  */
-function countBlockingFindings(findings: Finding[]): number {
+export function countBlockingFindings(findings: Finding[]): number {
   return findings.filter(
     (finding) =>
       (finding.severity === "high" || finding.severity === "critical") &&

@@ -22,6 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
+  explain [options] <file>                   [supported] Explain one saved test --capture result offline; never retry or consult receipts
   plan [options] [directory]                 [supported] Plan a test without running tools, granting permission or touching targets
   inspect [options] [directory]              [supported] Read bounded static project hints under . without running project code
   capabilities [options]                     [supported] List static support, effects and limits without probing
@@ -39,6 +40,27 @@ Commands:
   help [command]                             display help for command
 
 Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities explain`
+
+```text
+Usage: test-capabilities explain [options] <file>
+
+[supported] Explain one saved test --capture result offline; never retry or
+consult receipts
+
+Options:
+  --run-id <uuid>    [supported] Expected original test run ID
+  --sha256 <digest>  [supported] Expected original saved bytes digest
+  --json             [supported] Print a versioned historical explanation, not
+                     a new verdict
+  -h, --help         display help for command
+
+  Effect: read_only - One explicit local saved result. No target or receipt lookup.
+  Needs: test --capture --json stdout file and both independent stderr pins from that run.
+  Limit: Historical observation only, not authenticity, current state or permission.
+  Next: Stop on missing or mismatched evidence. Operator resolves unknown effects; never retry.
 ```
 
 ## `test-capabilities plan`
@@ -127,6 +149,10 @@ Options:
                                     upload
   --report <dir>                    [unsupported compatibility] Report output
                                     directory
+  --capture                         [supported] With --json, emit a redacted
+                                    saved result instead; retain runId and
+                                    sha256 from stderr separately. No
+                                    supersession.
   --json                            [supported] Print the full machine-readable
                                     operation envelope
   -h, --help                        display help for command
