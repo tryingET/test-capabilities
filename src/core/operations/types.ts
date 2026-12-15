@@ -27,6 +27,7 @@ export type OperationStatus = "implemented" | "unsupported";
 export type CliCommand =
   | "capabilities"
   | "inspect"
+  | "plan"
   | "test"
   | "doctor"
   | "demo"
@@ -80,6 +81,7 @@ export interface TestOperationInput {
   selfHeal?: boolean;
   predict?: boolean;
   quick?: boolean;
+  expectPlan?: string;
   failThreshold?: string;
   uploadArtifacts?: boolean;
   report?: string;

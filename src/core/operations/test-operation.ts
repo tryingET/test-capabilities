@@ -6,12 +6,14 @@ import type { TestResult } from "../orchestrator.js";
 import { TestCapabilitiesOrchestrator } from "../orchestrator.js";
 import type { RunContext } from "../run-context.js";
 import { finalizeEnvelope } from "../run-context.js";
+import { FrameworkError } from "../runtime-contract.js";
 import {
   applyQuickMode,
   applyTargetOverride,
   assertMeaningfulTestTargetOverride,
   loadConfig,
 } from "./config-overrides.js";
+import { recheckPlan } from "./plan-snapshot.js";
 import { assertSupportedTestOptions } from "./support.js";
 import { type TestRunOptions, testEffectForConfig } from "./test/request.js";
 import type {
@@ -29,6 +31,7 @@ export const TestOperationInputSchema = z
     autonomous: z.boolean().optional().default(false),
     selfHeal: z.boolean().optional().default(false),
     predict: z.boolean().optional().default(false),
+    expectPlan: z.string().optional(),
     quick: z.boolean().optional().default(false),
     failThreshold: z.string().optional(),
     uploadArtifacts: z.boolean().optional().default(false),
@@ -109,6 +112,20 @@ export async function runTestOperation(
   options: TestRunOptions = {},
 ): Promise<TestOperationResultEnvelope> {
   const input = TestOperationInputSchema.parse(rawInput);
+  if (input.expectPlan !== undefined) {
+    if (
+      input.quick ||
+      input.target !== undefined ||
+      options.supersedeReceiptId !== undefined ||
+      options.context
+    )
+      throw new FrameworkError(
+        "plan_mismatch",
+        "A guarded test requires a fresh run without overrides.",
+      );
+    const { config, context } = await recheckPlan(input);
+    return new TestOperationSuite(config).execute(input, { context });
+  }
   const config = effectiveTestConfig(input);
   assertMeaningfulTestTargetOverride(input.target, config);
   return new TestOperationSuite(config).execute(input, options);

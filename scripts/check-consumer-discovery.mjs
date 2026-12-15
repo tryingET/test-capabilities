@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export function checkConsumerDiscovery({
@@ -92,6 +92,9 @@ export function checkConsumerDiscovery({
     inspection.stdout,
   );
   runFailure(binPath, ["inspect", "..", "--json"], /inspect_root_invalid/, local);
+  const ambiguous = JSON.parse(run(binPath, ["plan", ".", "--json"], local).stdout);
+  assert.ok(ambiguous.stopReasons.includes("project_ambiguous"));
+  assert.equal(ambiguous.candidate, null);
   assert.deepEqual(readdirSync(project), ["package.json"]);
 
   // Use the installed package, with only the Node shim on PATH. The preflight must
@@ -112,5 +115,46 @@ export function checkConsumerDiscovery({
   );
   assert.equal(blocked.status, 1);
   assert.equal(JSON.parse(blocked.stdout).preflight.status, "blocked");
+  assert.deepEqual(readdirSync(emptyHome), []);
+
+  // Use a private copy for drift. Compare with a separately invoked, controlled
+  // --help observation of this same installed CLI, not an exit code or preflight.
+  const planned = path.join(tempDir, "planned.yaml");
+  writeFileSync(planned, readFileSync(config));
+  const getPlan = () =>
+    JSON.parse(run(binPath, ["plan", "--config", planned, "--json"], isolated).stdout);
+  const plan = getPlan();
+  assert.equal(plan.schemaVersion, "testcapabilities.plan.v1");
+  assert.ok(packedFiles.includes(`schemas/${plan.schemaVersion}.schema.json`));
+  assert.equal(plan.status, "ready");
+  assert.equal(plan.targetEvidence, "not_checked");
+  assert.equal(plan.authorization, "not_granted");
+  assert.deepEqual(plan.stopReasons, ["authorization_required"]);
+  const { argv } = plan.candidate;
+  assert.deepEqual(argv, ["test", `--config=${planned}`, argv[2], "--json"]);
+  assert.match(argv[2], /^--expect-plan=[0-9a-f]{64}$/);
+  assert.deepEqual(readdirSync(emptyHome), []);
+  const actual = JSON.parse(run(binPath, argv, isolated).stdout);
+  assert.ok(actual.runId);
+  assert.deepEqual(actual.effect, plan.testEffect);
+  assert.equal(actual.summary.determination.value, "verified");
+  assert.deepEqual(
+    Object.values(actual.effectiveConfig.agents).map((a) => a.type),
+    plan.agents.map((a) => a.type),
+  );
+  assert.equal(actual.input.expectPlan, argv[2].split("=")[1]);
+  writeFileSync(
+    planned,
+    readFileSync(config, "utf8").replace("Consumer CLI Smoke", "Changed suite"),
+  );
+  runFailure(binPath, argv, /plan_mismatch/, isolated);
+  writeFileSync(
+    planned,
+    "version: '2.0'\nname: missing\ntargets: {cli: './absent'}\nagents: {cli: {type: cli-tester}}\n",
+  );
+  const missing = getPlan();
+  assert.ok(missing.stopReasons.includes("cli_not_executable"));
+  assert.equal(missing.candidate, null);
+
   assert.deepEqual(readdirSync(emptyHome), []);
 }

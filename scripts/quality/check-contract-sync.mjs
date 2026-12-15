@@ -526,6 +526,7 @@ export function checkSchemas(root, replacement) {
     "testcapabilities.replacement-validation-request.v1.schema.json",
     "testcapabilities.replacement-validation-result.v1.schema.json",
     "testcapabilities.capabilities.v1.schema.json",
+    "testcapabilities.plan.v1.schema.json",
     "testcapabilities.inspect.v1.schema.json",
     "testcapabilities.doctor-test.v1.schema.json",
   ];

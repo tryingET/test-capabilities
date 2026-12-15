@@ -22,6 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
+  plan [options] [directory]                 [supported] Plan a test without running tools, granting permission or touching targets
   inspect [options] [directory]              [supported] Read bounded static project hints under . without running project code
   capabilities [options]                     [supported] List static support, effects and limits without probing
   doctor [options]                           [supported] Run zero-external-dependency package and environment diagnostics
@@ -38,6 +39,26 @@ Commands:
   help [command]                             display help for command
 
 Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities plan`
+
+```text
+Usage: test-capabilities plan [options] [directory]
+
+[supported] Plan a test without running tools, granting permission or touching
+targets
+
+Options:
+  -c, --config <file>  [supported] Use an explicit trusted configuration
+                       instead of project hints
+  --json               [supported] Print the versioned static test plan
+  -h, --help           display help for command
+
+  Effect: read_only - Local project hints OR trusted config, executable metadata and receipt checks. No probes.
+  Needs: Choose a trusted --config file OR a directory under . as for inspect.
+  Limit: No permission, execution or target proof. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
+  Next: Resolve stop reasons. Verify scope and get separate authorization before any test.
 ```
 
 ## `test-capabilities inspect`
@@ -88,6 +109,9 @@ Options:
                                     accepts a URL but never tests it
   -c, --config <file>               [supported] Configuration file (default:
                                     "test-capabilities.yaml")
+  --expect-plan <sha256>            [supported] Recheck a conditional plan
+                                    against this exact suite; refuses overrides
+                                    and drift, never grants permission
   -a, --autonomous                  [unsupported compatibility] Autonomous mode
   --self-heal                       [unsupported compatibility] Self-healing
   --supersede-receipt <receipt_id>  [supported] Explicit operator override only

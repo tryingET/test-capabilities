@@ -11,6 +11,19 @@ export function declareCli(version: string) {
     .description("Fail-closed testing capability framework")
     .version(version);
   program
+    .command("plan [directory]")
+    .allowExcessArguments(false)
+    .description("Plan a test without running tools, granting permission or touching targets")
+    .option(
+      "-c, --config <file>",
+      "Use an explicit trusted configuration instead of project hints",
+      (file, previous) => {
+        if (previous !== undefined) program.error("Select exactly one config.");
+        return file;
+      },
+    )
+    .option("--json", "Print the versioned static test plan");
+  program
     .command("inspect [directory]")
     .allowExcessArguments(false)
     .description("Read bounded static project hints under . without running project code")
@@ -63,6 +76,10 @@ export function declareCli(version: string) {
       "CLI command/path or URL for enabled bombadil/surf; parked quantum accepts a URL but never tests it",
     )
     .option("-c, --config <file>", "Configuration file", "test-capabilities.yaml")
+    .option(
+      "--expect-plan <sha256>",
+      "Recheck a conditional plan against this exact suite; refuses overrides and drift, never grants permission",
+    )
     .option("-a, --autonomous", "Autonomous mode")
     .option("--self-heal", "Self-healing")
     .option(

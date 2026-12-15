@@ -214,6 +214,8 @@ export {
 } from "./core/frame-root-cause.js";
 export type { ProjectInspection } from "./core/inspect.js";
 export { INSPECT_SCHEMA_VERSION, inspectProject } from "./core/inspect.js";
+export type { TestPlan } from "./core/operations/plan.js";
+export { PLAN_SCHEMA_VERSION, planTest } from "./core/operations/plan.js";
 export type {
   CliCommand,
   CliOperationResult,

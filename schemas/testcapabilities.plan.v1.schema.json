@@ -1,0 +1,467 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.plan.v1.schema.json",
+  "title": "Static test plan (no execution, authorization or target evidence)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "effect",
+    "authorization",
+    "targetEvidence",
+    "limitations",
+    "mode",
+    "status",
+    "project",
+    "checks",
+    "dependencies",
+    "testEffect",
+    "agents",
+    "stopReasons",
+    "suggestions",
+    "candidate"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "testcapabilities.plan.v1"
+    },
+    "effect": {
+      "const": "read_only"
+    },
+    "authorization": {
+      "const": "not_granted"
+    },
+    "targetEvidence": {
+      "const": "not_checked"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "mode": {
+      "enum": ["project", "config"]
+    },
+    "status": {
+      "$ref": "#/$defs/status"
+    },
+    "project": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["status", "ambiguity", "gaps"],
+      "properties": {
+        "status": {
+          "enum": ["no_match", "hints", "ambiguous"]
+        },
+        "ambiguity": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "mixed_surfaces",
+              "multiple_cli_hints",
+              "multiple_web_hints",
+              "multiple_configs",
+              "multiple_frameworks"
+            ]
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "tree_limit",
+              "byte_limit",
+              "unreadable",
+              "unsafe_entry",
+              "invalid_manifest",
+              "unsafe_declaration",
+              "hint_limit",
+              "no_cli_candidate",
+              "no_web_candidate",
+              "no_test_framework",
+              "no_config"
+            ]
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/check"
+      },
+      "minItems": 1
+    },
+    "dependencies": {
+      "$ref": "#/$defs/dependencies"
+    },
+    "testEffect": {
+      "$ref": "#/$defs/effect"
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/agent"
+      }
+    },
+    "stopReasons": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "intent_unsupported",
+          "config_required",
+          "config_invalid",
+          "package_unhealthy",
+          "suite_unsupported",
+          "target_unused",
+          "agent_unsupported",
+          "duration_invalid",
+          "cli_missing",
+          "cli_invalid",
+          "cli_not_executable",
+          "cli_executable",
+          "web_missing",
+          "web_invalid",
+          "web_reserved",
+          "web_syntax_only",
+          "tool_is_target",
+          "bombadil_missing",
+          "bombadil_unchecked",
+          "bombadil_incompatible",
+          "bombadil_supported",
+          "bombadil_options_invalid",
+          "surf_missing",
+          "surf_unchecked",
+          "surf_mechanisms_missing",
+          "surf_mechanisms",
+          "surf_browser_failed",
+          "surf_browser",
+          "surf_probe_failed",
+          "a11y_endpoint_invalid",
+          "a11y_unchecked",
+          "origin_not_allowed",
+          "origin_listed",
+          "receipt_scan_clear",
+          "receipt_in_doubt",
+          "receipt_scan_incomplete",
+          "receipt_ephemeral",
+          "project_ambiguous",
+          "quantum_parked",
+          "web_unprobed",
+          "authorization_required"
+        ]
+      },
+      "contains": {
+        "const": "authorization_required"
+      },
+      "uniqueItems": true
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/suggestion"
+      }
+    },
+    "candidate": {
+      "$ref": "#/$defs/candidate"
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "ready"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "mode": {
+        "const": "config"
+      },
+      "candidate": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "candidate": {
+        "type": "null"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": ["ready", "blocked", "unknown"]
+    },
+    "effect": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["effect", "reason"],
+      "properties": {
+        "effect": {
+          "enum": ["read_only", "mutating"]
+        },
+        "scope": {
+          "enum": ["browser_session", "target"]
+        },
+        "reason": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "reason": {
+      "enum": [
+        "intent_unsupported",
+        "config_required",
+        "config_invalid",
+        "package_unhealthy",
+        "suite_unsupported",
+        "target_unused",
+        "agent_unsupported",
+        "duration_invalid",
+        "cli_missing",
+        "cli_invalid",
+        "cli_not_executable",
+        "cli_executable",
+        "web_missing",
+        "web_invalid",
+        "web_reserved",
+        "web_syntax_only",
+        "tool_is_target",
+        "bombadil_missing",
+        "bombadil_unchecked",
+        "bombadil_incompatible",
+        "bombadil_supported",
+        "bombadil_options_invalid",
+        "surf_missing",
+        "surf_unchecked",
+        "surf_mechanisms_missing",
+        "surf_mechanisms",
+        "surf_browser_failed",
+        "surf_browser",
+        "surf_probe_failed",
+        "a11y_endpoint_invalid",
+        "a11y_unchecked",
+        "origin_not_allowed",
+        "origin_listed",
+        "receipt_scan_clear",
+        "receipt_in_doubt",
+        "receipt_scan_incomplete",
+        "receipt_ephemeral",
+        "project_ambiguous",
+        "quantum_parked",
+        "web_unprobed"
+      ]
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "status", "required", "detail"],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/reason"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "detail": {
+          "$ref": "#/$defs/text"
+        },
+        "dialect": {
+          "enum": ["0.5.0", "0.8.1"]
+        }
+      }
+    },
+    "step": {
+      "enum": [
+        "inspect_project",
+        "read_config",
+        "check_dependencies",
+        "confirm_authorization",
+        "recheck_test",
+        "assess_evidence"
+      ]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "dependsOn", "instruction"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/step"
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "instruction": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "target",
+        "status",
+        "effect",
+        "dependencies",
+        "permission",
+        "expectedEvidence"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^agent_[1-9][0-9]*$"
+        },
+        "type": {
+          "enum": ["cli-tester", "api-fuzzer", "surf", "bombadil", "terminal-fuzzer"]
+        },
+        "target": {
+          "enum": ["targets.cli", "targets.api", "targets.web", "terminal.command"]
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "effect": {
+          "$ref": "#/$defs/effect"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/dependencies"
+        },
+        "permission": {
+          "enum": [
+            "execute_exact_command_with_help",
+            "open_owned_browser_tab",
+            "mutate_allowed_web_origin",
+            "mutate_terminal_target",
+            "unsupported"
+          ]
+        },
+        "expectedEvidence": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "suggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "argv"],
+      "properties": {
+        "id": {
+          "enum": ["compare_support", "inspect_template_help", "inspect_browser_help"]
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "$ref": "#/$defs/text"
+            }
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "const": "compare_support"
+            },
+            "argv": {
+              "const": ["capabilities", "--json"]
+            }
+          }
+        },
+        {
+          "properties": {
+            "id": {
+              "const": "inspect_template_help"
+            },
+            "argv": {
+              "const": ["init", "--help"]
+            }
+          }
+        },
+        {
+          "properties": {
+            "id": {
+              "const": "inspect_browser_help"
+            },
+            "argv": {
+              "const": ["surf", "--help"]
+            }
+          }
+        }
+      ]
+    },
+    "candidate": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["id", "kind", "requiresAuthorization", "argv"],
+      "properties": {
+        "id": {
+          "const": "test"
+        },
+        "kind": {
+          "const": "conditional"
+        },
+        "requiresAuthorization": {
+          "const": true
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "const": "test"
+            },
+            {
+              "type": "string",
+              "pattern": "^--config=.+"
+            },
+            {
+              "type": "string",
+              "pattern": "^--expect-plan=[0-9a-f]{64}$"
+            },
+            {
+              "const": "--json"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

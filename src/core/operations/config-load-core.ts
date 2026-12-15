@@ -7,6 +7,10 @@ import { TestCapabilitiesConfigSchema } from "../config.js";
 import { FrameworkError } from "../runtime-contract.js";
 
 export function loadConfig(file: string): TestCapabilitiesConfig {
+  return readConfigSnapshot(file).config;
+}
+
+export function readConfigSnapshot(file: string) {
   const configPath = path.resolve(file);
 
   if (!fs.existsSync(configPath)) {
@@ -18,7 +22,7 @@ export function loadConfig(file: string): TestCapabilitiesConfig {
   const configText = fs.readFileSync(configPath, "utf8");
   const raw = yaml.load(configText) ?? {};
   const parsed = TestCapabilitiesConfigSchema.parse(raw);
-  return parsed;
+  return { config: parsed, configText };
 }
 
 export interface ConfigInspection {

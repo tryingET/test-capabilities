@@ -26,10 +26,25 @@ shape. `CAPABILITIES_SCHEMA_VERSION` identifies it. `capabilities` is a `CliComm
 `CliRoute` for dispatch. No operation envelope, run id or target evidence is created. See the
 [CLI reference](cli.md) for action-specific flag behavior and the `not_checked` assessment.
 `createCliParser(version)` builds a fresh Commander parser for help inspection (for example,
-`command("test").helpInformation()` on its return value). Only static discovery and inspection are bound;
+`command("test").helpInformation()` on its return value). Only static discovery, planning and inspection are bound;
 the executable wires the operation handlers. Use `executeCliOperation` for library dispatch.
 
+### Test planning
+
+```ts
+import { planTest, type TestPlan } from 'test-capabilities';
+const hints: TestPlan = await planTest({ directory: '.' });
+const suite: TestPlan = await planTest({ config: 'suite.yaml' });
+```
+
+`planTest()` defaults to project hints, never a default suite. Use at most one selector.
+`PLAN_SCHEMA_VERSION` identifies the [static plan](../../schemas/testcapabilities.plan.v1.schema.json).
+`plan` is a `CliCommand`, not an operation. Neither `suggestions` nor a conditional `candidate`
+confers permission. See [the CLI contract](cli.md#static-test-planning) for stop points and
+freshness limits. The typed test input uses `expectPlan` for the same optional refusal check.
+
 ### Project inspection
+
 
 ```typescript
 import { inspectProject, type ProjectInspection } from 'test-capabilities';

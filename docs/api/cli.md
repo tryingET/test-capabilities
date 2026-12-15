@@ -50,7 +50,46 @@ support. The [generated help](cli-help.generated.md) uses the same flag declarat
 
 ---
 
+## Static test planning
+
+```bash
+test-capabilities plan                  # inspect the current directory, no default config
+test-capabilities plan packages/cli --json
+test-capabilities plan --config suites/cli.yaml --json
+```
+
+Exit 0 means a [v1 plan](../../schemas/testcapabilities.plan.v1.schema.json) was produced, even
+when `status` is `blocked` (known gap) or `unknown` (required check incomplete). Exit 1 for
+invalid usage or refused inspection roots. `effect: read_only` describes **planning**. There is
+no run ID, write, probe, install, target access or grant. Stop at `stopReasons`, including
+`authorization_required` even when `ready`. `suggestions` are static help or discovery only.
+
+- Without `--config`, the same Linux and scope limits as `inspect` apply. Resolve
+  `project_ambiguous` with the owner. Even a single hint needs an explicit trusted file
+  (`config_required`); a missing or invalid explicit file gives `config_invalid`, never fallback.
+- With `--config` (`-c`), use a trusted installation, local file, environment and receipt store.
+  This uses the test preflight rules with metadata instead of tool probes. Follow `checks` in
+  order and inspect required `dependencies`. `agents` are enabled rows in config order, **not**
+  serial steps. `testEffect` describes the proposed suite. Unprobed web targets, missing tools,
+  unsupported agents, parked quantum, incomplete receipt scans and uncertain mutations prevent a
+  candidate. Never retry an uncertain act; stop for operator inspection of receipts and post-state.
+- Only a ready suite has a conditional `candidate`. Confirm every target, literal argument,
+  effect and evidence disclosure against the file with the authorizing party. Even CLI `--help`
+  runs code. Keep the report private (it includes the supplied file path and a fingerprint).
+  Only after authorization, pass `argv` unchanged to the trusted CLI **as separate arguments**
+  without a shell, from the same directory and environment. Never pick a subset or substitute a
+  different suite. Check the actual run's identity, observations, findings and determination;
+  neither this plan, a receipt nor process exit proves anything about the target.
+
+`test --expect-plan` rechecks prerequisites and compares the SHA-256 fingerprint on a fresh
+snapshot (working directory, config text, context configuration and executable metadata) before
+running that same snapshot. Drift, a new lock, `--quick`, `--target` or receipt supersession
+refuses with `plan_mismatch`. Stop and investigate. Do not remove the check to force a run.
+This comparison is not authentication, executable content verification, a lock against concurrent
+changes or permission. Keep inputs stable. Existing unguarded `test` is a separate invocation.
+
 ## Static project inspection: `test-capabilities inspect [directory] [--json]`
+
 
 ```bash
 test-capabilities inspect . --json
@@ -274,6 +313,7 @@ Supported options:
 |--------|-------------|---------|
 | `--config <file>` | Path to `test-capabilities.yaml` | `test-capabilities.yaml` |
 | `--target <url-or-path>` | Override one target. Non-URLs map to `targets.cli`. URLs map to `targets.web` and are only accepted for an enabled `bombadil` or `surf` agent or for simulation (`quantum.enabled: true`, no target contact). | none |
+| `--expect-plan <sha256>` | Require a fresh match for the [conditional plan](#static-test-planning); never authorizes | unset |
 | `--quick` | Disable quantum and prediction overlays; enabled sensors still run | `false` |
 | `--supersede-receipt <receipt_id>` | Explicit operator decision only after inspection, never an automatic retry | unset |
 | `--json` | Print the full machine-readable operation envelope for agents/CI instead of the banner and human summary | `false` |
@@ -615,11 +655,12 @@ Current behavior:
 
 ## Runtime capability summary
 
-These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and both `capabilities` and `inspect` are static only. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
+These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan` and `inspect` are static only. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
 
 | Surface | Status |
 |---------|--------|
 | `capabilities` | implemented |
+| `plan` | implemented |
 | `inspect` | implemented |
 | `doctor` | implemented |
 | `init` | implemented |

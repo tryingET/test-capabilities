@@ -39,6 +39,11 @@ export const CLI_OPERATION_REGISTRY = {
 
 export const CLI_ROUTE_MANIFEST = [
   {
+    command: "plan",
+    status: "implemented",
+    description: "Static test planning, not a run operation",
+  },
+  {
     command: "inspect",
     status: "implemented",
     description: "Bounded local project hints, not a run operation",

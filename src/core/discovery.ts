@@ -13,6 +13,7 @@ import {
 import type { EffectDeclaration } from "./effects.js";
 import { inspectionText, inspectProject } from "./inspect.js";
 import { CLI_OPERATION_REGISTRY, CLI_ROUTE_MANIFEST } from "./operations/dispatch-manifest.js";
+import { planTest, planText } from "./operations/plan.js";
 import type {
   CliCommand,
   CliRouteManifestEntry,
@@ -149,6 +150,22 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       effect: null,
       flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
     };
+  if (command === "plan")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: {
+        effect: "read_only",
+        reason:
+          "Local project hints OR trusted config, executable metadata and receipt checks. No probes.",
+      },
+      prerequisites: "Choose a trusted --config file OR a directory under . as for inspect.",
+      evidenceLimit: `No permission, execution or target proof. ${stop}`,
+      nextCheck:
+        "Resolve stop reasons. Verify scope and get separate authorization before any test.",
+      flags: parser.options.map((option) => flag(option, "supported")),
+    };
   if (command === "inspect")
     return {
       ...base,
@@ -281,7 +298,8 @@ function human(catalog: CapabilityDiscovery) {
   for (const route of catalog.routes) {
     const name = route.action ? `${route.command} ${route.action}` : route.command;
     lines.push(`${name} ${label(route)}`);
-    if (route.kind === "operation" || route.command === "inspect") lines.push(detail(route));
+    if (route.kind === "operation" || route.command === "inspect" || route.command === "plan")
+      lines.push(detail(route));
   }
   lines.push("", "Sensors:");
   for (const sensor of catalog.sensors) {
@@ -339,6 +357,10 @@ export function createCliParser(version: string) {
   }
   command("capabilities").action((options) => {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
+  });
+  command("plan").action(async (directory, options) => {
+    const report = await planTest({ directory, config: options.config });
+    console.log(options.json ? JSON.stringify(report, null, 2) : planText(report));
   });
   command("inspect").action((directory, options) => {
     const report = inspectProject(directory);

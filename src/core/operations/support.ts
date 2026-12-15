@@ -43,6 +43,7 @@ export const TEST_OPTION_SUPPORT = {
   target: "implemented",
   config: "implemented",
   quick: "implemented",
+  expectPlan: "implemented",
   autonomous: "unsupported",
   selfHeal: "unsupported",
   predict: "unsupported",

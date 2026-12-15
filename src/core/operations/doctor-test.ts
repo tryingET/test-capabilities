@@ -161,7 +161,7 @@ async function storeChecks(context: RunContext, required: boolean): Promise<Depe
       ];
 }
 
-function optionsChecks(agent: Agent, web: string | undefined, tool: Dependency): Dependency[] {
+function optionsChecks(agent: Agent, web: string | undefined, tool?: Dependency): Dependency[] {
   try {
     if (agent.type !== "surf" && agent.duration !== undefined) {
       const duration = parseDurationToMs(agent.duration, 0);
@@ -171,7 +171,7 @@ function optionsChecks(agent: Agent, web: string | undefined, tool: Dependency):
       } else {
         checkBombadilDuration(
           duration,
-          tool.dialect === "0.8.1",
+          tool?.dialect === "0.8.1",
           agent.type === "bombadil" && !!agent.bombadil?.reproduceTrace,
         );
       }
@@ -190,7 +190,7 @@ function optionsChecks(agent: Agent, web: string | undefined, tool: Dependency):
     try {
       checkWebOptions(web, { ...options, reproduceTracePath: options.reproduceTrace });
       // Never allocate the default trace. The explicit-path branch checks exclusive creation only.
-      if (options.outputPath !== undefined && tool.dialect === "0.8.1")
+      if (options.outputPath !== undefined && tool?.dialect === "0.8.1")
         outputFile(options.outputPath);
       if (options.reproduceTrace && !statSync(options.reproduceTrace).isFile()) throw Error();
     } catch {
@@ -296,7 +296,27 @@ export async function inspectTest(
     ]);
   }
   const config = TestCapabilitiesConfigSchema.parse(applyTargetOverride(snapshot, input.target));
-  const dependencies = suiteChecks(config, input.target);
+  return assessTestConfig(config, context, checks, input.target);
+}
+
+/** A plan supplies a collector for static executable identities. Never probe in that mode. */
+export async function assessTestConfig(
+  config: ParsedTestCapabilitiesConfig,
+  context: RunContext,
+  checks: DoctorCheck[],
+  override?: string,
+  planTargets?: Set<string>,
+): Promise<TestPreflight> {
+  const probe = planTargets === undefined;
+  const dependencies = suiteChecks(config, override);
+  if (!probe && config.quantum?.enabled)
+    dependencies.push(
+      reason(
+        "quantum_parked",
+        "blocked",
+        "Parked simulation cannot test the web target. Do not silently drop it.",
+      ),
+    );
   if (checks.some((c) => c.required && c.status === "fail"))
     dependencies.push(
       reason("package_unhealthy", "blocked", "Resolve required package and Node checks."),
@@ -308,7 +328,7 @@ export async function inspectTest(
     const target = targetFor(agent);
     const supported = ORCHESTRATOR_CAPABILITY_MATRIX.agents[agent.type] === "implemented";
     const overridden =
-      !!input.target && target === (URL.canParse(input.target) ? "targets.web" : "targets.cli");
+      !!override && target === (URL.canParse(override) ? "targets.web" : "targets.cli");
     const dep = !supported
       ? reason(
           "agent_unsupported",
@@ -317,7 +337,7 @@ export async function inspectTest(
         )
       : target === "targets.web"
         ? webTarget(config.targets.web)
-        : cliTarget(agent, config.targets.cli, targets);
+        : cliTarget(agent, config.targets.cli, targets, planTargets);
     return {
       name,
       type: agent.type,
@@ -333,17 +353,33 @@ export async function inspectTest(
   const needsBombadil = agents.some((a) => a.type === "terminal-fuzzer" || a.type === "bombadil");
   const needsSurf = agents.some((a) => a.type === "surf");
   const store = await storeChecks(context, needsBombadil);
-  const bombadil = await bombadilProbe(targets, needsBombadil);
-  const surf = surfProbe(targets, needsSurf);
-  if (!needsBombadil) dependencies.push(bombadil, ...store);
-  if (!needsSurf) dependencies.push(...surf);
+  const bombadil =
+    probe || needsBombadil ? await bombadilProbe(targets, needsBombadil, probe) : undefined;
+  const surf = probe || needsSurf ? surfProbe(targets, needsSurf, probe) : [];
+  if (!needsBombadil) {
+    if (bombadil) dependencies.push(bombadil);
+    // Planning stops even a read-only proposal on doubt or incomplete inspection.
+    for (const check of store) {
+      if (!probe && check.code !== "receipt_ephemeral") check.required = true;
+      dependencies.push(check);
+    }
+  }
+  if (probe && !needsSurf) dependencies.push(...surf);
   for (const [i, [, agent]] of entries.entries()) {
     const row = agents[i];
     if (!row.effect) continue;
     const deps = row.dependencies;
+    if (!probe && row.target === "targets.web" && row.status !== "blocked")
+      deps.push(
+        reason(
+          "web_unprobed",
+          "unknown",
+          "Confirm target scope and access separately. No web request or browser check.",
+        ),
+      );
     deps.push(...optionsChecks(agent, config.targets.web, bombadil));
     if (agent.type === "surf") deps.push(...surf, ...accessibility(agent));
-    if (row.effect.effect === "mutating") deps.push(bombadil, ...store);
+    if (row.effect.effect === "mutating" && bombadil) deps.push(bombadil, ...store);
     const origin =
       agent.type === "bombadil" && config.targets.web && webOriginOf(config.targets.web);
     if (origin)

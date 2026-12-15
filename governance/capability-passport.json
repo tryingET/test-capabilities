@@ -210,6 +210,24 @@
       "activation_requirements": []
     },
     {
+      "id": "cli:plan",
+      "name": "plan command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/plan_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+        "commands": ["npm test", "npm run consumer:smoke", "test-capabilities plan . --json"]
+      },
+      "attach_points": [
+        "src/core/operations/plan.ts",
+        "src/core/operations/doctor-test.ts",
+        "src/core/inspect.ts"
+      ],
+      "activation_requirements": []
+    },
+    {
       "id": "cli:predict",
       "name": "predict command",
       "surface_kind": "cli-command",

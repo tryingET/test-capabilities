@@ -413,6 +413,10 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function packageChecks(root = resolvePackageRoot()) {
+  return [checkNodeVersion(), ...checkPackageMetadata(root), ...checkRuntimeFiles(root)];
+}
+
 async function runDoctorOperation(
   normalized: NormalizedDoctorOperationInput,
   context: RunContext,
@@ -421,13 +425,7 @@ async function runDoctorOperation(
   const generic = normalized.for === undefined;
   const targetCheck = generic ? checkTargetExecutable(normalized) : undefined;
   const shape = checkConfigShape(normalized, context, packageRoot);
-  const checks = [
-    checkNodeVersion(),
-    ...checkPackageMetadata(packageRoot),
-    ...checkRuntimeFiles(packageRoot),
-    shape,
-    ...(targetCheck ? [targetCheck] : []),
-  ];
+  const checks = [...packageChecks(packageRoot), shape, ...(targetCheck ? [targetCheck] : [])];
   const preflight = generic ? undefined : await inspectTest(normalized, context, checks);
   if (preflight) {
     const detail = `${preflight.status}: ${preflight.limitations[0]}`;

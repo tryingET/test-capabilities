@@ -24,7 +24,7 @@ export function reason(code: string, status: Status, detail: string, required = 
 
 /** Resolve like a shell-free spawn, including PATH commands. Compare file identity
  * rather than names so a tool symlink or hard link cannot run the CLI target. */
-function executable(command: string): string | undefined {
+function executable(command: string, metadata?: Set<string>): string | undefined {
   const dirs = command.includes(path.sep)
     ? [""]
     : (process.env.PATH ?? "/usr/bin:/bin").split(path.delimiter);
@@ -34,7 +34,11 @@ function executable(command: string): string | undefined {
     try {
       accessSync(file, constants.X_OK);
       const stat = statSync(file, { bigint: true });
-      if (stat.isFile()) return `${stat.dev}:${stat.ino}`;
+      if (stat.isFile()) {
+        const id = `${stat.dev}:${stat.ino}`;
+        metadata?.add(`${file}:${id}:${stat.ctimeNs}:${stat.size}`);
+        return id;
+      }
     } catch {
       // A later PATH entry may still match.
     }
@@ -42,7 +46,12 @@ function executable(command: string): string | undefined {
   return undefined;
 }
 
-export function cliTarget(agent: Agent, cli: string | undefined, targets: Set<string>): Dependency {
+export function cliTarget(
+  agent: Agent,
+  cli: string | undefined,
+  targets: Set<string>,
+  metadata?: Set<string>,
+): Dependency {
   const terminal = agent.type === "terminal-fuzzer";
   const line = terminal ? (agent.terminal?.command ?? cli) : cli;
   if (!line) return reason("cli_missing", "blocked", "Supply the required CLI executable.");
@@ -50,7 +59,7 @@ export function cliTarget(agent: Agent, cli: string | undefined, targets: Set<st
     const { command, args } = terminal
       ? { command: line, args: agent.terminal?.args ?? [] }
       : parseCommandLine(line);
-    const id = executable(command);
+    const id = executable(command, metadata);
     if (id) targets.add(id);
     if (
       !command.trim() ||
@@ -100,12 +109,20 @@ const collision = () =>
     "Use a trusted diagnostic tool distinct from every requested CLI target. No probe run.",
   );
 
-export async function bombadilProbe(targets: Set<string>, required: boolean): Promise<Dependency> {
+export async function bombadilProbe(
+  targets: Set<string>,
+  required: boolean,
+  allowProbe = true,
+): Promise<Dependency> {
   const resolution = resolveBombadilBinaryResolution();
   const id = executable(resolution.binaryPath);
   const select = "Select a trusted Bombadil 0.5.0 or 0.8.1 via TEST_CAPABILITIES_BOMBADIL_BIN.";
   if (!id) return reason("bombadil_missing", "blocked", select, required);
-  if (!required || !["explicit_bin", "explicit_repo_build"].includes(resolution.provider)) {
+  if (
+    !allowProbe ||
+    !required ||
+    !["explicit_bin", "explicit_repo_build"].includes(resolution.provider)
+  ) {
     return reason(
       "bombadil_unchecked",
       "unknown",
@@ -127,7 +144,7 @@ export async function bombadilProbe(targets: Set<string>, required: boolean): Pr
       };
 }
 
-export function surfProbe(targets: Set<string>, required: boolean): Dependency[] {
+export function surfProbe(targets: Set<string>, required: boolean, probe = true): Dependency[] {
   let resolution: ReturnType<typeof resolveSurfRuntimeResolution>;
   try {
     resolution = resolveSurfRuntimeResolution();
@@ -146,6 +163,14 @@ export function surfProbe(targets: Set<string>, required: boolean): Dependency[]
   const id = executable(resolution.command);
   if (!id) return [reason("surf_missing", "blocked", "Select an executable Surf file.")];
   if (targets.has(id)) return [collision()];
+  if (!probe)
+    return [
+      reason(
+        "surf_unchecked",
+        "unknown",
+        "Executable found; browser and Surf mechanisms not probed.",
+      ),
+    ];
   const checks: Dependency[] = [];
   try {
     const { missingExploreMechanisms: missing } = probeSurfRuntime(resolution, { cache: false });
