@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createFakeSurf } from "../tests/helpers/fake-surf.mjs";
 
 export function checkConsumerDiscovery({
   binPath,
@@ -23,6 +24,7 @@ export function checkConsumerDiscovery({
       FORCE_COLOR: "0",
     },
   };
+  checkReadme({ binPath, tempDir, packedFiles, run, runFailure, isolated });
   const discovery = run(binPath, ["capabilities", "--json"], isolated);
   assert.equal(discovery.stderr, "");
   const catalog = JSON.parse(discovery.stdout);
@@ -63,7 +65,18 @@ export function checkConsumerDiscovery({
   }
   assert.deepEqual(readdirSync(emptyHome), []);
 
+  const surfHelp = run(binPath, ["surf", "--help"], isolated).stdout.replace(/\s+/g, " ");
+  assert.doesNotMatch(surfHelp, /only way to confirm a frame boundary/);
+  assert.match(surfHelp, /one hit with every candidate answering confirms the frame/);
+  assert.match(surfHelp, /recommend 2\.20\.0\+/);
+  assert.match(surfHelp, /Can act before stopping at a submit/);
+  const healHelp = run(binPath, ["heal", "--help"], isolated).stdout.replace(/\s+/g, " ");
+  assert.match(healHelp, /without --dry-run selects apply/);
+  assert.match(healHelp, /external --checkpoint-ref/);
+  assert.deepEqual(readdirSync(emptyHome), []);
+
   const project = mkdtempSync(path.join(tempDir, "inspect-"));
+
   const local = { ...isolated, cwd: project };
   writeFileSync(
     path.join(project, "package.json"),
@@ -195,4 +208,80 @@ export function checkConsumerDiscovery({
     env: { ...isolated.env, AX_PACKED_BIN: binPath },
   });
   assert.deepEqual(readdirSync(emptyHome), []);
+}
+
+// Exercise the installed README, not a checkout config or a script extracted from prose.
+function checkReadme({ binPath, tempDir, packedFiles, run, runFailure, isolated }) {
+  const readme = readFileSync(
+    path.join(tempDir, "node_modules/test-capabilities/README.md"),
+    "utf8",
+  );
+  for (const [, href] of readme.matchAll(/\]\(([^)]+)\)/g)) {
+    assert.ok(packedFiles.includes(href), `README link unavailable offline: ${href}`);
+  }
+  const cwd = mkdtempSync(path.join(tempDir, "guide-"));
+  const clean = { ...isolated, cwd };
+  const fixture = createFakeSurf({ helpHeader: "surf v2.20.0" });
+  const web = { cwd, env: { ...clean.env, TEST_CAPABILITIES_SURF_BIN: fixture.path } };
+  const execute = (args, env = clean) => {
+    assert.ok(readme.includes(`"$tc" ${args.join(" ")}`), `Missing example: ${args}`);
+    return JSON.parse(run(binPath, args, env).stdout);
+  };
+  function captureAndExplain(args, env, source) {
+    const result = run(binPath, [...args, "--capture"], env);
+    const { runId, sha256 } = JSON.parse(result.stderr);
+    const file = `${source}.json`;
+    writeFileSync(path.join(cwd, file), result.stdout, { flag: "wx", mode: 0o600 });
+    const explain = ["explain", file, "--run-id", runId, "--sha256", sha256, "--json"];
+    const { scope, saved } = JSON.parse(run(binPath, explain, clean).stdout);
+    assert.equal(scope, "historical_only");
+    assert.equal(saved.runId, runId);
+    assert.equal(saved.determination.value, "verified");
+    assert.ok(saved.observed.steps.some((s) => s.source === source && s.basis === "evidence"));
+    assert.equal(saved.observed.effectUnresolved, false);
+  }
+  try {
+    const init = ["init", "--output", "cli.yaml", "--target", "node"];
+    assert.ok(readme.includes(`"$tc" ${init.join(" ")}`));
+    run(binPath, init, clean);
+    const doctor = ["doctor", "--for", "test", "--config", "cli.yaml", "--json"];
+    const blocked = [...doctor, "--target", "./absent"];
+    assert.ok(readme.includes(`"$tc" ${blocked.join(" ")}`));
+    const refusal = runFailure(binPath, blocked, /cli_not_executable/, clean);
+    assert.equal(JSON.parse(refusal.stdout).preflight.status, "blocked");
+    assert.equal(execute(doctor).preflight.status, "ready");
+    const cliPlan = execute(["plan", "--config", "cli.yaml", "--json"]);
+    assert.equal(cliPlan.status, "ready");
+    assert.deepEqual(cliPlan.stopReasons, ["authorization_required"]);
+    const { argv } = cliPlan.candidate;
+    assert.deepEqual(argv, ["test", "--config=cli.yaml", argv[2], "--json"]);
+    assert.match(argv[2], /^--expect-plan=[0-9a-f]{64}$/);
+    captureAndExplain(argv, clean, "cli");
+
+    const suite = readme.match(/```yaml\n(# web\.yaml\n[^`]+)```/);
+    assert.ok(suite, "missing packed web recipe");
+    writeFileSync(path.join(cwd, "web.yaml"), suite[1], { flag: "wx" });
+    const check = ["doctor", "--for", "test", "--config", "web.yaml", "--json"];
+    const missing = runFailure(binPath, check, /surf_missing/, clean);
+    assert.equal(JSON.parse(missing.stdout).preflight.status, "blocked");
+    const plan = execute(["plan", "--config", "web.yaml", "--json"], web);
+    assert.equal(plan.status, "unknown");
+    assert.ok(plan.stopReasons.includes("web_unprobed"));
+    assert.equal(plan.candidate, null);
+    assert.deepEqual(fixture.calls(), []);
+    assert.equal(execute(check, web).preflight.status, "ready");
+    assert.deepEqual(
+      fixture.calls().map(([op]) => op),
+      ["--help-full", "doctor"],
+    );
+    assert.ok(readme.includes('"$tc" test --config web.yaml --json --capture'));
+    captureAndExplain(["test", "--config", "web.yaml", "--json"], web, "surf");
+    assert.deepEqual(
+      fixture.calls().filter(([op]) => op === "tab.new"),
+      [["tab.new", "http://127.0.0.1:4173/"]],
+    );
+    assert.ok(fixture.calls().some(([op]) => op === "tab.close"));
+  } finally {
+    fixture.cleanup();
+  }
 }

@@ -11,28 +11,18 @@ type: "guide"
 This fixture is the polished first public use case for `test-capabilities`.
 It proves the package can run a real CLI command through the fail-closed `cli-tester` orchestrator path and emit `observation.v1` diagnostic evidence without a surf CLI, Bombadil, network access, or a target application.
 
-## Commands
+## Command
 
-From a source checkout:
-
-```bash
-node ./bin/test-capabilities doctor --json
-node ./bin/test-capabilities demo --json
-```
-
-From an installed package:
+Use [the package README](../../README.md) to select `tc` from this local build or its tarball,
+not an assumed registry version. With permission to execute this packaged fixture:
 
 ```bash
-test-capabilities doctor --json
-test-capabilities demo --json
+"$tc" demo --json
 ```
 
-Then replace the demo target with a safe CLI command that supports `--help`:
-
-```bash
-test-capabilities doctor --target node
-test-capabilities test --target node --quick
-```
+For your own target follow the README's separate `init`, `doctor --for test`, `plan`,
+authorized `test` and offline `explain` steps. A target override alone could leave other agents
+enabled. Do not retry an uncertain act.
 
 ## What this demo proves
 

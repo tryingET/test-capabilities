@@ -85,7 +85,7 @@ interface CliRouteManifestEntry {
   command: CliCommand;
   action?: SurfAction;
   status: 'implemented' | 'unsupported';
-  operationId?: 'test' | 'doctor' | 'demo' | 'init' | 'surf.explore' | 'quantum' | 'heal';
+  operationId?: 'test' | 'doctor' | 'demo' | 'init' | 'surf.explore' | 'surf.plan' | 'surf.apply' | 'surf.flow' | 'quantum' | 'heal' | 'replacement-validation';
   description: string;
 }
 ```
@@ -335,14 +335,14 @@ interface BombadilOptions {
 ```
 
 Schema note:
-- all four `type` values are valid at parse time
+- all five `type` values parse; `api-fuzzer` is unsupported at runtime
 
 Runtime capability note:
 - `bombadil`, `surf`, and `cli-tester` are currently supported by the fail-closed orchestrator path
 - `surf` requires `targets.web` plus a resolvable surf CLI (`TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`) with the `wait.ready`/`extract` mechanisms
 - `bombadil` requires `targets.web` plus a Bombadil binary resolved through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`
-- Bombadil 0.5 runtime options are exposed through `bombadil`: request `headers`, `outputPath`, `reproduceTrace`, viewport/instrumentation/permission knobs, and `test-external` debugger settings.
-- Experimental Bombadil terminal fuzzing is exposed through the `terminal-fuzzer` agent and `terminal` options; it runs `bombadil terminal test -- <command> [args...]` and emits bounded `observation.v1` runtime evidence whose subject is the resolved terminal command, without production-autonomy claims.
+- External Bombadil 0.5.0 (`test`, JSONL) and 0.8.1 (`browser test`, binary) expose options through `bombadil`: request `headers`, `outputPath`, `reproduceTrace`, viewport/instrumentation/permission knobs, and `test-external` debugger settings.
+- Experimental `terminal-fuzzer` runs `bombadil terminal test … -- COMMAND ARGS…` (literal `terminal.command` before `targets.cli`). 0.5.0: attempt only. 0.8.1: matching typed trace required. Both fuzzers mutate, need isolated authorization and receipts and cannot verify alone.
 
 ### `IntelligenceConfig`
 
@@ -808,7 +808,7 @@ interface SurfExploreOperationResultEnvelope {
     depth?: string;
     json?: boolean;
     readySelector?: string;   // a visible CSS selector the readiness gate waits for
-    frameHint?: string;       // 'urlPrefix=<prefix>' or 'selector=<css>'; needs readySelector
+    frameHint?: string; frameProbe?: boolean; // need readySelector; probe only without a hint
     record?: boolean;
     validate?: boolean;
     baseline?: string;
@@ -904,7 +904,7 @@ type FrameTopologyTag =
 
 type FrameDeterminationValue =
   | 'excluded'       // no candidate frame after the hidden rule: the selector is wrong here
-  | 'confirmed'      // a --frame-hint resolved to exactly one reachable candidate
+  | 'confirmed'      // unique reachable hint or one probe hit with all frames answering
   | 'suspected'      // candidates exist and nothing links this selector to any of them
   | 'undetermined'   // inconsistent inventory, a page that moved, or an unresolvable hint
   | 'unavailable';   // no diagnosis was taken

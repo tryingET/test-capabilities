@@ -138,7 +138,7 @@ export function declareCli(version: string) {
     )
     .option(
       "--frame-hint <kind=value>",
-      "surf explore: 'urlPrefix=<prefix>' or 'selector=<css>' asserting which frame the --ready-selector target lives in; the only way to confirm a frame boundary",
+      "surf explore: 'urlPrefix=<prefix>' or 'selector=<css>' asserting which frame the --ready-selector target lives in; a unique reachable match confirms a boundary (alternative: --frame-probe)",
     )
     .option(
       "--frame-probe",
@@ -214,9 +214,9 @@ export function declareCli(version: string) {
 
   program
     .command("heal")
-    .description("Propose selector repairs or apply with a checkpoint")
+    .description("Propose selector repairs with --dry-run; running without --dry-run selects apply")
     .option("-d, --dir <path>", "Tests directory", "./tests")
-    .option("--dry-run", "Show what would be fixed")
+    .option("--dry-run", "Check proposals in memory; no test files changed or tests run")
     .option(
       "--proposal-output <file>",
       "Write a dry-run healing proposal artifact as JSON for review or replay-ledger follow-through",

@@ -8,7 +8,7 @@ type: "reference"
 
 # CLI Reference
 
-> Exact runtime contract for the current CLI.
+> Checkout reference, not a claim about published npm 0.4.0. Use the same-revision [README](../../README.md) for private setup and packed CLI and web examples. Here `test-capabilities` denotes that trusted local binary.
 
 The CLI is **fail-closed**:
 - supported surfaces execute
@@ -389,7 +389,7 @@ test-capabilities demo
 test-capabilities demo --json
 ```
 
-The demo uses `examples/demo/cli-demo.mjs` and an equivalent checked-in config at `examples/demo/test-capabilities.yaml`. It requires only Node.js and the installed package files; surf CLI and Bombadil-compatible runtimes remain optional. The text and JSON output both identify the polished core use case as `cli-smoke-observation`: CLI smoke plus `observation.v1` diagnostics, with next commands for replacing the demo target with a real CLI.
+The demo uses `examples/demo/cli-demo.mjs` and an equivalent checked-in config at `examples/demo/test-capabilities.yaml`. It requires only Node.js and the installed package files; surf CLI and Bombadil-compatible runtimes remain optional. The text and JSON output both identify the polished core use case as `cli-smoke-observation`: CLI smoke plus `observation.v1` diagnostics, with target-override syntax examples, not safe defaults. Generate a CLI-only config instead: an override leaves other agents enabled.
 
 ### `test-capabilities test`
 
@@ -423,6 +423,10 @@ Important:
 - Bombadil resolution order is `TEST_CAPABILITIES_BOMBADIL_BIN`, then a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, then repo-local `external/bombadil`, then `bombadil` on `PATH`
 - an unbuilt source checkout does not override the fallback chain; the runtime reports that you still need a built `target/release|debug/bombadil` plus source-project prerequisites such as `trunk` or a Nix shell
 
+- No CLI is needed for a web-only suite. Doctor has no `--quick`; diagnose the intended settings in a config.
+- External Bombadil: exact 0.5.0 `bombadil test` (legacy JSONL) vs 0.8.1 `bombadil browser test` (binary, decoded with `trace --json`); both also have `test-external` in their respective command group. No trial fallback.
+- Experimental `bombadil terminal test … -- COMMAND ARGS…` uses literal `terminal.command` before `targets.cli`; separate `terminal.args`. Legacy is attempt only. Modern needs matching decoded terminal evidence; short processes can see no action. Both fuzzers mutate: isolate, authorize, keep durable receipts and allowlist web origins. Neither verifies a suite alone. See [config](config.md).
+
 Accepted but currently unsupported options:
 
 | Option | Current behavior |
@@ -438,16 +442,17 @@ Accepted but currently unsupported options:
 
 ### `test-capabilities surf explore`
 
-Run the resolved surf CLI (nicobailon/surf-cli, resolution `TEST_CAPABILITIES_SURF_BIN` → `surf` on `PATH` → `~/.local/bin/surf`) through the supported `explore` action. `test-capabilities surf explore --url <url>` first probes the build (`surf --version`, `surf --help-full`) and refuses a build without `wait.ready` and `extract`; it then opens an owned tab (`surf tab.new <url>`), gates it with `surf wait.ready --tab-id <id> --json` (states `login`, `challenge`, `not-found`, `error`, or a timeout refuse the page with the surf code such as `[page_login]` and the evidence lines), runs explicit browser-state and DOM probes through `surf js --tab-id <id> --json`, extracts same-origin links through `surf extract --tab-id <id> --allow-empty --json` when `--depth` asks for more pages, closes the tab, and verifies that observed page state matches the target (or landed) URL before reporting coverage. Commands never act on the browser's active tab.
+Run the resolved surf CLI (nicobailon/surf-cli, resolution `TEST_CAPABILITIES_SURF_BIN` → `surf` on `PATH` → `~/.local/bin/surf`) through the supported `explore` action. `test-capabilities surf explore --url <url>` first probes the build (`surf --help-full`, then `surf --version` only if the header lacks a version) and refuses a build without `wait.ready` and `extract`; it then opens an owned tab (`surf tab.new <url>`), gates it with `surf wait.ready --tab-id <id> --json` (states `login`, `challenge`, `not-found`, `error`, or a timeout refuse the page with the surf code such as `[page_login]` and the evidence lines), runs explicit browser-state and DOM probes through `surf js --tab-id <id> --json`, extracts same-origin links through `surf extract --tab-id <id> --allow-empty --json` when `--depth` asks for more pages, closes the tab, and verifies that observed page state matches the target (or landed) URL before reporting coverage. Commands never act on the browser's active tab.
 An explicit `--url` is required; the kernel no longer defaults to `about:blank` because that created success-shaped no-op runs. Non-empty stdout is not evidence by itself: help text, warnings, and target URLs without a matching browser-state probe fail closed as unverified coverage. `--depth 2` or `--depth 3` adds bounded same-origin link discovery and turns user-flow coverage into a graded verified-probe score instead of a binary process-success signal.
 
 ```bash
+# Syntax fixtures only. Use the authorized loopback recipe in the README, not a public site.
 test-capabilities surf explore --url https://example.com
 # bounded same-origin exploration with graded coverage
 test-capabilities surf explore --url https://example.com --depth 2
 # wait for an element, and diagnose the page's frames when it cannot be reached
 test-capabilities surf explore --url https://example.com --ready-selector '#results' --json
-# assert which frame the target lives in; the only way to confirm a frame boundary
+# assert which frame the target lives in; alternatively use --frame-probe without a hint
 test-capabilities surf explore --url https://example.com --ready-selector '#play' \
   --frame-hint 'urlPrefix=https://www.youtube.com/embed/' --json
 # attach the read-only accessibility observation channel to the tab the run already owns
@@ -469,7 +474,7 @@ Options:
 | `--validate` | Fails with an unsupported-option error until wired to a real runtime path |
 | `--baseline <dir>` | Fails with an unsupported-option error until wired to a real runtime path |
 | `--ai-diff` | Fails with an unsupported-option error until wired to a real runtime path |
-| `--file <path>` | Fails with an unsupported-option error until wired to a real runtime path |
+| `--file <path>` | Refused by explore; required for `surf flow`. Explore ignores `--config`. |
 
 #### Frame root cause
 
@@ -480,8 +485,8 @@ answers in the kernel determination shape:
 | `determination` | what it means | what a consumer may do |
 |---|---|---|
 | `excluded` | the page carries no frame a main-document selector could be missing into | the failure is filed by the existing rules (`selector_or_dom_drift`); the healer proposes as before |
-| `confirmed` | `--frame-hint` resolved to exactly one candidate whose content script answers | the root cause is `frame_boundary`; the healer refuses a rewrite and records a `frame.switch` suggestion |
-| `suspected` | frames exist and nothing links the failing selector to any of them | `browser_coverage_gap`; the healer may still propose, with `requiresReview: true` and a typed caveat that `heal --apply` refuses |
+| `confirmed` | a unique reachable hint or one `--frame-probe` hit with all candidates answering | the root cause is `frame_boundary`; the healer refuses a rewrite and records a `frame.switch` suggestion |
+| `suspected` | frames exist and nothing links the failing selector to any of them | `browser_coverage_gap`; the healer may still propose, with `requiresReview: true` and a typed caveat that heal refuses in apply mode |
 | `undetermined` | the inventory disagrees with itself, the page moved, or the hint does not resolve to one reachable frame | `browser_coverage_gap`; the healer refuses |
 | `unavailable` | `frame.diagnose` failed or is not in this surf build | `browser_coverage_gap`; the healer refuses |
 
@@ -489,7 +494,7 @@ The diagnosis is read once per page visit and the raw inventory is written to
 `<receipts.dir>/<runId>/frame-diagnosis-*.json` at mode 0600; `probes[].frameRootCause` in the
 envelope carries the capped evidence (at most ten candidates, `src` abbreviated to 160
 characters, surf's warnings verbatim). The framework never infers which frame a selector meant:
-without `--frame-hint`, `suspected` is the strongest answer it will give.
+without `--frame-hint` or `--frame-probe`, candidates alone give at most `suspected`.
 
 #### A11y snapshot observation channel
 
@@ -532,11 +537,13 @@ These actions fail clearly instead of emitting placeholder output.
 
 ### `test-capabilities surf plan`
 
+Form and flow examples below assume separate approved fixtures, not the README's static page.
+
 Read a form in an owned tab and write the artifact an operator reviews before anything is filled or submitted. `surf plan` is read-only: it opens a tab, gates it with `wait.ready`, runs one page-side expression that reads the form, closes the tab, and writes `test-capabilities.surf.plan` v1 with mode 0600 (it carries the values the run intends to type).
 
 ```bash
 test-capabilities surf plan \
-  --url https://example.com/search \
+  --url http://127.0.0.1:4173/search \
   --field 'label:Search packages=surf-cli' \
   --submit-text 'Search' \
   --out plan.json \
@@ -566,7 +573,7 @@ The probe reads a top-document form over the DevTools endpoint (`TEST_CAPABILITI
 
 ### `test-capabilities surf apply`
 
-Carry out a plan. Filling is the default and clicks nothing; submitting needs the gate.
+Separately authorized alternatives on an isolated fixture, not a sequence. Default fill mutates.
 
 ```bash
 # fill only: mutates the allowlisted page, reads values back, clicks nothing
@@ -574,7 +581,7 @@ test-capabilities surf apply --plan plan.json --config test-capabilities.yaml
 
 # submit: the origin must be allowlisted and the token must match the plan's content
 test-capabilities surf apply --plan plan.json --submit \
-  --confirm-plan sha256:… --until-url-prefix https://example.com/done \
+  --confirm-plan sha256:… --until-url-prefix http://127.0.0.1:4173/done \
   --config test-capabilities.yaml
 ```
 
@@ -601,18 +608,18 @@ The click is preceded by a receipt on disk and followed by the post-condition, w
 ### `test-capabilities surf flow`
 
 Run a flow file's steps in a tab this run owns, on one DevTools connection held for the whole run
-(design `docs/project/2026-09-28-surf-flow-design.md`). surf opens, gates and closes the tab.
+(bound loopback CDP). Surf opens, checks and closes the tab. **Not a dry run:** review the file and authorize every act first. Earlier steps can already mutate before a submit stop. A new execution starts from the beginning. Never retry an uncertain act.
 
 ```bash
 test-capabilities surf flow --file checkout.flow.yaml --config test-capabilities.yaml
-# after reviewing the file, with the token the run above printed:
+# Alternative only with separate authorization including preceding acts and matching content token:
 test-capabilities surf flow --file checkout.flow.yaml --config test-capabilities.yaml \
   --submit --confirm-flow sha256:...
 ```
 
 ```yaml
 schema_version: 1
-url: https://example.com/checkout
+url: http://127.0.0.1:4173/checkout
 steps:
   - { id: card, action: fill, target: "#card", value: "4242" }
   - { action: fill, target: { role: textbox, name: Name }, value: Alice }
@@ -620,7 +627,7 @@ steps:
   - { action: check, target: "#terms" }
   - { action: wait, for: { selector: "#summary" }, timeout_ms: 5000 }
   - { action: assert, that: { field: { target: "#card", equals: "4242" } } }
-  - { action: click, target: "#pay", submit: true, expect: { url_prefix: "https://example.com/done" } }
+  - { action: click, target: "#pay", submit: true, expect: { url_prefix: "http://127.0.0.1:4173/done" } }
 ```
 
 | Option | Description |
@@ -685,7 +692,7 @@ Non-URL targets also fail closed instead of being simulated as if they were vali
 
 ### `test-capabilities heal`
 
-Run the selector-healing workflow.
+Choose one authorized dry run below, using fresh private artifact paths. Omitting `--dry-run` selects apply. No confidence score authorizes writes.
 
 ```bash
 test-capabilities heal --dir ./tests --dry-run
@@ -697,7 +704,7 @@ test-capabilities heal --dir ./tests --dry-run \
   --findings-input artifacts/orchestrator-findings.json \
   --proposal-output artifacts/heal-proposals.json
 
-test-capabilities heal --dir ./tests --checkpoint-ref checkpoint/test-capabilities/heal-001
+# Separate authorized write only: reviewed proposal set, same root, external checkpoint, durable receipts.
 
 test-capabilities heal --dir ./tests \
   --proposal-input artifacts/heal-proposals.json \
@@ -714,11 +721,12 @@ test-capabilities heal --dir ./tests \
 | `--findings-input <file>` | Read diagnostic findings JSON and cite matching evidence as `triggeringFindingId` on proposals | unset |
 | `--checkpoint-ref <ref>` | External checkpoint identity required before applying healing proposals | unset |
 | `--receipt-output <file>` | Apply mode only: export this run's mutation receipts as one JSON artifact | unset |
-| `--supersede-receipt <receipt_id>` | Apply mode only: proceed past an in-doubt receipt you have inspected; the new receipt records which one it supersedes | unset |
+| `--supersede-receipt <receipt_id>` | Apply mode only, separate operator decision; preserve locks and stop on uncertainty | unset |
 
 Missing or non-directory `--dir` values fail closed instead of reporting an empty success.
 The healing scan skips common generated/dependency directories such as `node_modules`, `dist`, `coverage`, and `.git`.
 Proposal and verification artifacts are dry-run only: requesting `--proposal-output` or `--verification-output` without `--dry-run` fails closed instead of writing misleading mutation artifacts.
+Redacted captures are not findings packets. `--proposal-input` excludes dry run and findings input. See [healing safeguards](api-healing.md).
 `--findings-input` is caller-supplied diagnostic evidence, not causal authority: it must be exactly one of a bounded JSON array of finding objects, an object with `findings`, or a `test --json` envelope with `result.findings`; each finding needs string `id`, `component`, `description`, and `evidence` fields, and malformed or ambiguous input fails closed before scanning or writing artifacts.
 When findings are provided, healing only proposes selector repairs for selectors cited by finding evidence and adds `triggeringFindingId`; equivalent selector spellings such as `getByTestId('old-login')` and `[data-testid="old-login"]` are normalized for matching without turning evidence into causal proof. Without findings, healing uses the heuristic file scan without provenance claims.
 When applying fixes, the kernel requires `--checkpoint-ref` if proposals would mutate files, then validates the full per-file proposal set before writing so same-line rewrites do not leave partial mutations behind. `--proposal-input` applies proposals from a prior proposal artifact instead of recomputing them; proposal target paths must be absolute, regular files inside `--dir`, and non-symlinked.
@@ -745,14 +753,14 @@ Current behavior:
 
 | Exit code | Meaning |
 |-----------|---------|
-| `0` | Supported command completed successfully |
-| `1` | Configuration error, unsupported surface, or runtime failure |
+| `0` | `test` verified, or command completed (even a blocked plan or historical failure report) |
+| `1` | `test` failed, unverified or indeterminate; non-ready test preflight, refusal or error. Read the result before classifying. |
 
 ---
 
 ## Runtime capability summary
 
-These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan` and `inspect` are static only. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
+These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan`, `inspect` and `explain` do not execute targets. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
 
 | Surface | Status |
 |---------|--------|

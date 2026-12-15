@@ -8,7 +8,7 @@ type: "reference"
 
 # API Reference
 
-> Programmatic access to TEST-CAPABILITIES.
+> Checkout reference for this build, not published npm 0.4.0. See the [README](../../README.md) for the packed consumer path and local-only examples.
 
 The package exports a broader **library surface** than the currently supported fail-closed CLI wrapper. This document focuses on the exported TypeScript API.
 
@@ -19,7 +19,7 @@ The package exports a broader **library surface** than the currently supported f
 Inside this repo, build locally with:
 
 ```bash
-npm install
+npm ci
 npm run build
 ```
 
@@ -38,6 +38,10 @@ import {
   ROOT_CAUSE_FAILURE_CLASSES,
   assertSupportedCliCommand,
   createTestCapabilities,
+  discoverCapabilities,
+  inspectProject,
+  planTest,
+  SurfSession,
   executeCliOperation,
   executeDemoOperation,
   executeInitOperation,
@@ -77,7 +81,7 @@ import {
 
 | What you want | Use this |
 |---------------|----------|
-| Dispatch a shipped CLI verb through the shared operation kernel | `executeCliOperation(route, input)` |
+| Dispatch a registered operation (not a static verb) | `executeCliOperation(route, input)` |
 | Inspect the shipped CLI/kernel surface | `CLI_OPERATION_REGISTRY` / `CLI_ROUTE_MANIFEST` |
 | Run zero-external-dependency diagnostics | `executeCliOperation({ command: 'doctor' }, {})` |
 | Generate a minimal starting config | `executeCliOperation({ command: 'init' }, { output: 'test-capabilities.yaml' })` or `executeInitOperation({ output })` |
@@ -86,8 +90,8 @@ import {
 | Run the primary CLI suite with machine-readable output | `test-capabilities test --config <file> --json` / `executeCliOperation({ command: 'test' }, { config, json: true })` |
 | Inspect bounded root-cause class vocabulary | `ROOT_CAUSE_FAILURE_CLASSES` / `RootCauseFailureClass` |
 | Validate a config against the capability contract | `validateCapabilityContract(config)` |
-| Browser control from the library | not exported in 0.4.0: `SurfClient` and `SurfFlowBuilder` were removed (D2); the kernel `Session` interface arrives in this release line, see [api-surf.md](api-surf.md) |
-| Fix broken tests | `new SelfHealingEngine().heal(ctx)` |
+| Browser control from the library | `Session` and `SurfSession` for an owned tab; see [api-surf.md](api-surf.md) |
+| Suggest a selector change | `new SelfHealingEngine().heal(ctx)` |
 | Predict failures as a library API (parked) | `new PredictionEngine().analyze(metrics)` |
 | Run quantum simulation (parked) | `new QuantumTestRunner().run(url)` |
 
@@ -95,8 +99,8 @@ import {
 
 ## Detailed API docs
 
-- **[Browser surface](api-surf.md)** - `surf explore` today; `Session` replaces the removed `SurfClient` in this release line
-- **[Self-Healing](api-healing.md)** - Auto-fix broken tests
+- **[Browser surface](api-surf.md)** - `Session`, `SurfSession`, `surf explore`, form plan/apply and file flow
+- **[Self-Healing](api-healing.md)** - Selector proposals, applicability checks and conditional writes
 - **[Prediction](api-prediction.md)** - Prediction library APIs (parked)
 - **[Quantum](api-quantum.md)** - Parallel universe simulation (parked)
 - **[Types](types.md)** - Full type definitions
@@ -105,7 +109,24 @@ import {
 
 ## `executeCliOperation(route, input)`
 
-Dispatch a shipped verb through the same typed kernel the CLI wrapper uses.
+Start outside the registry. Read only a permitted local directory and the CLI-only example
+from the README. Static discovery does not probe tools or execute targets.
+
+```typescript
+import { discoverCapabilities, inspectProject, planTest } from 'test-capabilities';
+const catalog = discoverCapabilities();
+const hints = inspectProject('.');
+const plan = await planTest({ config: 'cli.yaml' });
+```
+
+With separate permission for tool probes, check the exact config using
+`executeCliOperation({ command: 'doctor' }, { for: 'test', config: 'cli.yaml' })`.
+Require ready preflight. A plan with a candidate still needs independent authorization.
+For planned runs use the CLI's literal candidate and keep `--expect-plan`. See
+[planning](cli.md#static-test-planning). A web plan can't probe a page.
+
+The following is an alternative, **direct** library execution after authorization, not a plan
+check. Choose one execution path only. This returns a sensitive full envelope.
 
 ```typescript
 import { executeCliOperation } from 'test-capabilities';
@@ -113,17 +134,19 @@ import { executeCliOperation } from 'test-capabilities';
 const output = await executeCliOperation(
   { command: 'test' },
   {
-    config: './test-capabilities.yaml',
-    target: 'node',
-    quick: true,
+    config: 'cli.yaml',
   },
 );
 
 console.log(output.operationId); // 'test'
-console.log(output.summary.health);
+console.log(output.runId, output.effect, output.summary.determination);
 ```
 
-Use this when you want the fail-closed shipped command surface without shelling out to `bin/test-capabilities`.
+A URL `target` replaces only `targets.web` for enabled Surf, Bombadil or effective quantum
+(simulation only). Other nonempty overrides replace `targets.cli`. `quick` disables quantum
+and prediction, not other agents or mutations. CLI-only handling of `--capture`, `--retain-last`,
+independent pins and offline `explain` is separate from this envelope. Preserve artifacts and
+locks; never retry or supersede an uncertain act.
 
 ### Zero-external-dependency doctor, init, and demo
 
@@ -193,18 +216,23 @@ The orchestrator is fail-closed.
 For the current supported orchestrator path, you must configure:
 - at least one enabled supported agent
 - currently that means `bombadil`, `surf`, and/or `cli-tester`
-- `targets.cli` when `cli-tester` is enabled
+- `targets.cli` when `cli-tester` is enabled; experimental `terminal-fuzzer` needs literal `terminal.command` or `targets.cli`
 - `targets.web` when `bombadil` or `surf` is enabled or `quantum.enabled` is true
 - a resolvable surf CLI when the supported Surf agent is enabled: `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf` (nicobailon/surf-cli with `wait.ready`/`extract`; the retired `surf-go` env vars fail closed)
 - a Bombadil binary through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH` when the supported Bombadil agent is enabled
 
 ---
 
+Both Bombadil fuzzers require separate mutation authorization, isolation and durable receipts; allowlist browser origins. Neither verifies a suite alone. See [versioned commands and limits](config.md#agents).
+
 ## Result shape
 
 ```typescript
 interface TestResult {
-  passed: boolean;
+  passed: boolean; // determination.value === "verified"
+  determination: Determination;
+  outcomes: ResultOutcome[];
+  mutations?: MutationReceiptEnvelopeCopy[];
   duration: number;
   findings: Finding[];
   coverage: CoverageReport;
@@ -213,6 +241,8 @@ interface TestResult {
   quantumInsights?: QuantumInsights;
 }
 ```
+
+Read `determination` and classified outcomes with coverage gaps. A receipt records an act, not target success. See [exit codes](errors.md#exit-codes).
 
 When correlation is enabled, `observations` can include diagnostic `root_cause` and `propagation` entries. These are evidence-bounded and non-authoritative: root-cause observations expose the selected bounded class as `semantics.failureClass`, and propagation observations expose the bounded heuristic link as `semantics.propagationLink`.
 

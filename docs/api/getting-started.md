@@ -1,184 +1,71 @@
 ---
-summary: "Quick-start guide for installing and running TEST-CAPABILITIES."
+summary: "Choose a target, diagnose prerequisites and follow the packed or checkout walkthrough."
 read_when:
   - "You are starting from zero with this framework"
   - "You need the shortest path to a working first run"
 type: "guide"
 ---
 
-# Getting Started
+# Getting started
 
-> Shortest path to a real successful run on the current fail-closed runtime.
+Use Linux and Node.js 22+. These checkout docs describe local main and a matching **local**
+pack, not a published npm 0.4.0 guarantee. Installed from a tarball? Use its README directly:
+it contains both walkthroughs and schema links. The docs, prompts and capability passport are
+checkout-only. Neither Surf nor Bombadil nor a browser is bundled.
 
----
+## Pick one question
 
-## Prerequisites
+| Question | Next step |
+|---|---|
+| Does the package work? | Run the built-in fixture below. |
+| Does one executable return usage? | Follow the [minimal walkthrough](../adoption/minimal-cli-smoke-walkthrough.md). Even `--help` executes code. |
+| Can I read this page? | Use the [loopback Surf example](../../README.md#web-reproduce-a-page-observation-instead). |
+| Can I test an arbitrary API, predict failures or auto-fix them? | No. `api-fuzzer`, autonomous flags and prediction config refuse. Quantum simulation and the prediction library are parked. |
 
-- Node.js 22+
-- A CLI command or executable you can safely run with `--help`
-- Optional: the surf CLI (nicobailon/surf-cli v2.20.0 or later, with its browser extension and native host; `surf doctor --browser chromium` must be OK) if you want to use `test-capabilities surf explore` or the `surf` orchestrator agent. Resolution order is `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, then `~/.local/bin/surf`.
-- Optional for Bombadil-backed web exploration: a Bombadil-compatible binary exposed through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, or `bombadil` on `PATH`; Bombadil 0.5 no longer requires `esbuild`, though source builds may still need `trunk` or a project-provided Nix shell
+## Checkout fixture only
 
----
-
-## Installation
+In a trusted isolated checkout with permission to install locked dependencies, build and run the fixture:
 
 ```bash
-npm install
+npm ci
 npm run build
-```
-
-For packaged-consumer verification, use the tarball flow exercised by `npm run consumer:smoke` rather than assuming a public registry install.
-
----
-
-## First functional proof
-
-Run diagnostics, generate a minimal config, then run the built-in zero-external-dependency demo fixture:
-
-```bash
-node ./bin/test-capabilities doctor
-node ./bin/test-capabilities init --print
-node ./bin/test-capabilities init --output ./test-capabilities.local.yaml --target node
-node ./bin/test-capabilities doctor --target node
-node ./bin/test-capabilities demo
-```
-
-The generated config enables only `cli-tester`, disables unsupported autonomy/intelligence modes, and refuses to overwrite existing files unless you pass `--force`. The demo runs `examples/demo/cli-demo.mjs` through the same `cli-tester` orchestrator path used for real CLI targets. It does not require a surf CLI, Bombadil, network access, or a target application. This is the polished `cli-smoke-observation` use case for the first public release: prove config generation, CLI smoke execution, and `observation.v1` diagnostics first, then replace the demo target with your own safe CLI command.
-
-Machine-readable output is available for agents and CI probes:
-
-```bash
-node ./bin/test-capabilities init --output ./test-capabilities.yaml --target node --force
-node ./bin/test-capabilities doctor --config ./test-capabilities.yaml --for test --json
+node ./bin/test-capabilities capabilities --json
 node ./bin/test-capabilities demo --json
-node ./bin/test-capabilities test --config examples/demo/test-capabilities.yaml --json
 ```
 
----
-
-## Before testing your own target
-
-Use `doctor --config FILE --for test --json` to check the selected agents, not just the package.
-For example, `cli_not_executable` means to check the configured command and its execute permission.
-Read [the preflight result](cli.md#test-preflight) even on exit 1. Only `ready` exits 0, and it
-means local prerequisites only. Confirm the target and authority separately before running `test`.
-
-## Your first successful run
-
-Create `test-capabilities.yaml`:
-
-```yaml
-version: '2.0'
-name: 'First Run'
-
-targets:
-  cli: 'node'
-
-agents:
-  cli:
-    enabled: true
-    type: cli-tester
-    intensity: normal
-
-intelligence:
-  self_healing: false
-  prediction: false
-  correlation: true
-  collective: false
-
-quantum:
-  enabled: false
-
-chaos:
-  enabled: false
-```
-
-Run it:
-
-```bash
-test-capabilities test --quick --config test-capabilities.yaml
-# add --json for the full TestOperationResultEnvelope
-```
-
-Expected shape of output:
+The `cli-smoke-observation` demo runs `examples/demo/cli-demo.mjs`. It does not require a surf CLI, Bombadil, network access
+or an app. Look for an `observation.v1` for the fixture. Even a passing CLI-only smoke leaves gaps;
+for example, in human output:
 
 ```text
-Autonomous Testing Framework v0.1.0
-Testing complete (pass).
-Health:  pass
-Findings: 0
 Coverage: user=unmeasured api=unmeasured edge=100% overall=partial(100%)
 Coverage gaps: userFlows, apiEndpoints
 ```
 
-`overall` is now marked as `partial(...)` whenever the run measured only a subset of the documented dimensions, while `Coverage gaps` keeps the missing denominators explicit instead of silently folding them into the percentage.
+## Your target is a separate request
 
----
+1. Set `tc` and change to a fresh private directory as in the [README](../../README.md).
+   `test-capabilities init --output cli.yaml --target node` creates a CLI-only config and
+   refuses to overwrite existing files by default. Inspect every enabled sensor. `inspect . --json`
+   in a local project offers static hints, not permission to run scripts or select a config.
+2. With permission to probe installed tools, use `doctor --for test --config FILE --json`,
+   not package `doctor`. Stop on `blocked` or `unknown` [preflight](cli.md#test-preflight).
+   Read `plan --config FILE --json` for proposed effects, checks and stop reasons. Neither
+   diagnoses target behavior. No candidate means no planned run.
+3. For ready CLI plans, obtain authorization before passing literal `candidate.argv` with
+   the plan check. Choose [capture or retention](cli.md#capture-and-recovery) before execution.
+   `explain` reads a historical result, never replays it. Preserve locks and stop on unknown
+   outcomes, including interrupted writes. Never retry or supersede an uncertain act.
+4. Web plans stay unprobed. Follow the README's separate authorized direct path, not a guessed
+   plan digest. Use trusted external surf-cli (recommend 2.20.0+, `wait.ready` and `extract`),
+   extension, native host and an isolated browser. `surf explore` reads an owned tab; `surf plan`
+   reads a form and writes a file. `surf apply` can fill without submitting; `surf flow --file`
+   can act before a submit stop. Neither is a preview. See [act safeguards](cli.md).
+   `assert`, `compare` and `replay` are unsupported Surf actions.
 
-## Browser exploration
-
-If a Surf runtime is resolvable:
-
-```bash
-test-capabilities surf explore --url https://example.com
-```
-
-Only `explore` is currently supported through the CLI wrapper.
-
----
-
-## Rich Bombadil local smoke
-
-If you want a deterministic local Bombadil regression check instead of pointing at a live app immediately, run:
-
-```bash
-# Trusted external 0.8.1, disposable loopback-only browser environment
-TEST_CAPABILITIES_BOMBADIL_BIN=/path/to/bombadil npm run bombadil:smoke
-```
-
-This serves the checked-in fixture under `examples/bombadil-rich/site/`, requires decoded actions through the 0.8.1 adapter, then runs the TEST-CAPABILITIES Bombadil-backed wrapper against the same fixture.
-
----
-
-## Quantum simulation
-
-```bash
-test-capabilities quantum --target https://example.com --branches 100 --collapse
-```
-
-Use this when you want direct simulator output instead of the orchestrator CLI-smoke path.
-
----
-
-## What is implemented today
-
-### Implemented
-- `test` with `--config`, `--target`, `--quick`
-- `bombadil` orchestrator agent
-- `surf` orchestrator agent
-- `cli-tester` orchestrator agent
-- correlation enabled in config
-- `quantum` command
-- `heal` command
-- `surf explore`
-
-### Unsupported and fail-closed
-- orchestrator agents: `api-fuzzer`
-- orchestrator intelligence: `self-healing`, `prediction`, `collective`
-- chaos execution
-- CLI commands: `predict`, `visualize`, `report`
-- `test` flags: `--autonomous`, `--self-heal`, `--predict`, `--fail-threshold`, `--upload-artifacts`, `--report`
-- surf actions: `flow`, `assert`, `compare`, `replay`
-
----
-
-## Next steps
-
-- [Minimal CLI smoke walkthrough](../adoption/minimal-cli-smoke-walkthrough.md)
-- [Greenfield bootstrap how-to](../adoption/greenfield-bootstrap-how-to.md)
-- [Brownfield integration how-to](../adoption/brownfield-integration-how-to.md)
-- [CLI Reference](cli.md)
-- [Configuration](config.md)
-- [Examples](examples.md)
-- [Patterns](patterns.md)
+A URL override changes only `targets.web`. It needs enabled Surf or Bombadil or effective
+quantum simulation; `--quick` disables quantum and prediction, not mutations. For separate
+mutating work see the [configuration](config.md) and [CLI](cli.md): Bombadil 0.5.0 `test` vs
+0.8.1 `browser test`; experimental `terminal-fuzzer` is not a CLI smoke. Neither fuzzer alone
+can verify a run. For selector analysis use `heal --dir ./tests --dry-run`; omission selects
+apply. [Healing](api-healing.md) needs separate authorization and a restore checkpoint for writes.

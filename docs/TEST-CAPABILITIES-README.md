@@ -8,78 +8,26 @@ type: "reference"
 
 # TEST-CAPABILITIES
 
-> **The testing framework that tests itself — with a fail-closed runtime contract.**
+Use one small check on a known fixture. The [README](../README.md) is the common
+starting point for local main and the tarball packed from it. It includes a CLI smoke,
+a blocked preflight, a web recipe and offline explanation. This index and the other docs
+are checkout only. Don't infer features in published npm 0.4.0 from local package metadata.
 
----
+## Choose a path
 
-## What is this?
+- **CLI**: generate a CLI-only config. Check it before running even a help command.
+- **Web**: use external Surf for an owned page observation. A URL override replaces only
+  `targets.web` for an enabled web sensor or effective quantum simulation. Other sensors
+  still run, even with `--quick`. `surf plan` reads a form; `surf apply` and `surf flow` can mutate.
+- **Fuzzing**: external Bombadil 0.5.0 or 0.8.1 on an isolated authorized fixture only.
+  Terminal fuzzing is experimental. Neither fuzzer verifies a suite alone.
+- **Selector drift**: start with `heal --dir ./tests --dry-run`. Omitting `--dry-run` selects
+  apply. No automatic repair. Writes require separate authorization and an external checkpoint.
 
-TEST-CAPABILITIES is a testing framework and library suite spanning:
-- orchestrated CLI smoke/testing flows
-- browser exploration via `surf explore` (the `SurfClient` library class was removed in 0.4.0; the `Session` interface replaces it in this release line)
-- self-healing helpers
-- prediction APIs
-- quantum simulation
-
-The key rule for the shipped CLI/runtime is: **unsupported surfaces fail clearly instead of pretending success**.
-
-The shipped verbs are now owned by an explicit **operation kernel** (`CLI_OPERATION_REGISTRY` + `executeCliOperation(...)`) so the CLI wrapper is only an adapter.
-
----
-
-## Quick start
-
-From this repo:
-
-```bash
-npm install
-npm run build
-node ./bin/test-capabilities test --quick --config ./test-capabilities.yaml --target node
-```
-
-From a packaged consumer install, use the same `test-capabilities` command surface with a capability-backed config.
-
----
-
-## What is implemented today?
-
-### Supported CLI/runtime surfaces
-- `test-capabilities test --config <file> [--target <url-or-path>] [--quick]`
-  - non-URL targets override `targets.cli`
-  - URL targets override `targets.web` and are only meaningful when `quantum.enabled: true`
-  - URL targets do not replace the required `targets.cli` smoke target
-- `test-capabilities surf explore --url <url>`
-- `test-capabilities quantum --target <url>`
-- `test-capabilities heal --dir <path>`
-
-### Unsupported in the current CLI wrapper
-- `test-capabilities predict`
-- `test-capabilities report`
-- `test-capabilities visualize`
-- `test --autonomous`
-- `test --self-heal`
-- `test --predict`
-- extra surf actions beyond `explore`
-
-### Library APIs available directly
-- `CLI_OPERATION_REGISTRY` / `executeCliOperation`
-- `PredictionEngine`
-- `SelfHealingEngine`
-- `QuantumSimulator`
-- `createTestCapabilities` (`SurfClient` and `createNexus` were removed in 0.4.0)
-
----
-
-## Why TEST-CAPABILITIES?
-
-| Before | After |
-|--------|-------|
-| Tests and docs drift apart silently | Runtime and docs are expected to converge |
-| Unsupported features degrade into placeholders | Unsupported features fail clearly |
-| Browser, CLI, prediction, and simulation feel fragmented | One package exposes the surfaces explicitly |
-| Consumer contract is assumed | Consumer contract is smoke-tested with packed artifacts |
-
----
+Quantum and prediction APIs are parked. **Unsupported surfaces fail clearly**: these include
+`api-fuzzer`, autonomous flags, `predict`, `visualize`, `report` and Surf `assert`, `compare` and
+`replay`. Check `capabilities --json`. Preflight, plans, receipts and process exits are not
+proof or permission. Preserve unknown-state locks and stop; never retry an uncertain act.
 
 ## Documentation
 
@@ -91,42 +39,7 @@ From a packaged consumer install, use the same `test-capabilities` command surfa
 | Exact CLI/runtime contract | [api/cli.md](api/cli.md) |
 | Configuration | [api/config.md](api/config.md) |
 | Error handling | [api/errors.md](api/errors.md) |
-| I'm an AI agent | [../AGENTS.md](../AGENTS.md) |
-
----
-
-## Commands
-
-```bash
-test-capabilities test --config ./test-capabilities.yaml [--quick] [--target <url-or-path>]
-# URL targets only apply when quantum is enabled; CLI smoke still requires targets.cli
-test-capabilities surf explore --url https://example.com
-test-capabilities quantum --target https://example.com --branches 100 --collapse
-test-capabilities heal --dir ./tests --dry-run
-```
-
-Unsupported commands fail clearly instead of emitting placeholder output.
-
----
-
-## Architecture
-
-```text
-CLI/runtime contract
-├── operation kernel
-│   ├── test          → capability-backed orchestrator path
-│   ├── surf explore  → surf wrapper executor
-│   ├── quantum       → simulator path
-│   └── heal          → selector-healing workflow
-└── unsupported route → explicit error
-
-Library surface
-├── CLI_OPERATION_REGISTRY / executeCliOperation
-├── SelfHealingEngine
-├── PredictionEngine
-├── QuantumSimulator
-└── createTestCapabilities
-```
+| I'm an AI agent | [Agent guide](LLM-TESTING-GUIDE.md) |
 
 ---
 

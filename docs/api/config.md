@@ -97,7 +97,9 @@ targets:
 |-------|------|-------|
 | `web` | URL string | Required when `quantum.enabled: true` or a `bombadil`/`surf` agent is enabled |
 | `api` | URL string | Parsed but not currently used by the supported orchestrator path |
-| `cli` | string | Required when `cli-tester` is enabled |
+| `cli` | string | Required for `cli-tester` or experimental `terminal-fuzzer` without its own `terminal.command` |
+
+A URL `--target` overrides only `targets.web`. It needs enabled Surf or Bombadil or effective quantum (simulation only). Other nonempty overrides replace `targets.cli`. `--quick` disables quantum and prediction, not enabled agents or mutations.
 
 ---
 
@@ -108,11 +110,13 @@ Schema-supported types:
 - `surf`
 - `api-fuzzer`
 - `cli-tester`
+- `terminal-fuzzer`
 
 Runtime-supported types:
 - `bombadil`
 - `surf`
 - `cli-tester`
+- `terminal-fuzzer` (experimental)
 
 Example:
 
@@ -128,7 +132,7 @@ Supported fields:
 
 | Field | Type |
 |-------|------|
-| `type` | `bombadil | surf | api-fuzzer | cli-tester | terminal-fuzzer` |
+| `type` | `bombadil`, `surf`, `api-fuzzer`, `cli-tester`, `terminal-fuzzer` |
 | `enabled` | boolean |
 | `intensity` | `gentle | normal | aggressive` |
 | `duration` | string |
@@ -212,7 +216,7 @@ agents:
     readySelector: '#play'
 ```
 
-Without a hint the strongest answer is `suspected`, reported as `browser_coverage_gap`.
+Candidates alone give at most `suspected` (`browser_coverage_gap`). With no hint and `frameProbe: true`, one hit with every candidate answering can confirm the frame.
 `frameHint` is the config twin of `--frame-hint`: the test author's assertion of which frame the
 selector lives in, read by the same strict parser. A hint that resolves to exactly one reachable
 candidate makes the determination `confirmed`, which files `frame_boundary`; a hint that
@@ -233,13 +237,13 @@ Bombadil-specific fields under `agents.<name>.bombadil`:
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `command` | `test | test-external` | Defaults to `test`; `test-external` is for externally managed browser targets |
+| `command` | `test` or `test-external` | Defaults to `test`; `test-external` is for externally managed browser targets |
 | `output_path` / `outputPath` | string | 0.5.0 trace directory; 0.8.1 requires a new file under an existing private directory (omit for a private temporary file) |
 | `headers` | object | Passed as repeated `--header KEY=VALUE` request headers |
 | `reproduce_trace` / `reproduceTrace` | string | `--reproduce` takes a matching trace file; omits `--exit-on-violation` and `--time-limit`, retains watchdog; not fresh proof |
 | `width` / `height` | positive integer | Browser viewport size |
 | `device_scale_factor` / `deviceScaleFactor` | positive number | Browser viewport scale |
-| `instrument_javascript` / `instrumentJavaScript` | `files|inline`[] | Passed as Bombadil `--instrument-javascript` |
+| `instrument_javascript` / `instrumentJavaScript` | array of `files` or `inline` | Passed as Bombadil `--instrument-javascript` |
 | `chrome_grant_permissions` / `chromeGrantPermissions` | string[] | Passed as Bombadil `--chrome-grant-permissions` |
 | `headless` | boolean | Defaults to true for `command: test`; set false for a visible browser |
 | `noSandbox` | boolean | Passed as Bombadil `--no-sandbox` for `command: test` |
@@ -255,13 +259,13 @@ Terminal-fuzzer-specific fields under `agents.<name>.terminal`:
 | `command` | string | Optional command to pass after `bombadil terminal test --`; defaults to `targets.cli` |
 | `args` / `command_args` | string[] | Optional command arguments passed after the command |
 
-The Bombadil 0.5 disabled-control skipping, quiescence timers, and dialog auto-accept behavior are runtime capabilities of the Bombadil binary itself; test-capabilities does not emulate or claim them unless the resolved Bombadil binary provides them. The experimental Bombadil terminal fuzzer is a bounded `terminal-fuzzer` agent that emits `observation.v1` runtime evidence for the resolved terminal command; it is not a production stability or autonomy claim.
+The terminal command is one literal executable, not split like `cli-tester`. Both fuzzers mutate. Require isolated approved fixtures and durable receipts. No web origin check protects a terminal. Legacy terminal is attempt only; modern requires a matching typed terminal trace and short-lived commands may see no action. Neither fuzzer alone can verify a suite.
 
 If an enabled agent uses `api-fuzzer`, runtime validation fails clearly.
 If an enabled agent uses `surf`, runtime validation requires `targets.web` and a resolvable surf CLI (nicobailon/surf-cli with `wait.ready`/`extract`): `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`. An invalid `TEST_CAPABILITIES_SURF_BIN` and the retired `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed instead of silently switching runtimes. `TEST_CAPABILITIES_SURF_BROWSER` (default `chromium`) selects the browser `doctor` inspects; `SURF_SOCKET` is passed through to surf.
 If an enabled agent uses `bombadil`, runtime validation requires `targets.web` and a Bombadil binary that can be resolved through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`.
 If an enabled agent uses `terminal-fuzzer`, runtime validation requires `targets.cli` or `agents.<name>.terminal.command`, plus a resolvable Bombadil binary.
-A source checkout only overrides the vendored fallback after it has a built `target/release/bombadil` or `target/debug/bombadil`; upstream Bombadil 0.5 no longer requires `esbuild`, though source builds may still need `trunk` or the project Nix shell.
+A source checkout only overrides the checkout-only fallback after it has a built `target/release/bombadil` or `target/debug/bombadil`; upstream Bombadil 0.5 no longer requires `esbuild`, though source builds may still need `trunk` or the project Nix shell.
 
 ---
 
@@ -275,8 +279,8 @@ receipts:
 
 Every mutating step writes a receipt here **before** it acts, and reads the directory back
 before the next attempt with the same key: a receipt that is still `attempting` or `unknown`
-refuses the rerun (`mutation_replay_refused`) until an operator passes
-`--supersede-receipt <receipt_id>`. `receipts.dir/reservations/` holds the claims an act that
+refuses the rerun (`mutation_replay_refused`) while unresolved. Stop and preserve the lock for
+independent operator inspection. Never retry or supersede uncertain work. `receipts.dir/reservations/` holds the claims an act that
 must happen at most once across concurrent runs takes before it acts (a `surf flow` submit, one
 file per flow, created exclusively). Nothing under `receipts.dir` is ever deleted by the
 framework; deleting it by hand is an interlock reset with the same standing as superseding.
@@ -316,7 +320,7 @@ run before a tab is opened (`submit_origin_not_allowed` in submit mode) and once
 ledger. Filling a form is one of those acts, so a dry run on an origin this key does not name
 is refused as well — a fill is a bounded mutation, not a safe one.
 
-`surf plan` and `surf apply` read this key, `receipts.dir` and `surf.submit.*` through
+`surf plan`, `surf apply` and `surf flow` read this key, `receipts.dir` and `surf.submit.*` through
 `--config`, using the same lookup `test` uses. There is no environment variable and no CLI flag
 that adds an origin; the allowlist is the operator's declaration about the world.
 

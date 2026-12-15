@@ -8,125 +8,212 @@ type: "reference"
 
 # test-capabilities
 
-Fail-closed testing capability framework for CLI, browser, property, healing, and diagnostic root-cause workflows.
+Use `test-capabilities` to answer a narrow question: **what did this run actually observe?**
+Start with one CLI smoke or one page, not an entire project. Even `--help` on a target runs code.
 
-> Previously tracked in this workspace as `testers`.
+**Version boundary:** this guide describes local `main` and a tarball packed from the same
+revision. The package can still say `0.4.0`. That does **not** establish these commands or
+contracts in published npm 0.4.0. Check the trusted artifact's provenance and help; stop on
+mismatch. Don't fetch a replacement with `npx`.
 
-## Vision
+| Question | Choose | Limit |
+|---|---|---|
+| Can this executable report its usage? | `cli-tester` | Command and arguments parsed without a shell, `--help` appended; start with one trusted executable |
+| Can this page be observed? | `surf` | Owned-tab readiness and URL-bound DOM probes, not a transaction |
+| Can a controlled experiment find a violation? | `bombadil` (browser) or experimental `terminal-fuzzer` | Mutating, isolated fixtures only; neither can verify a suite alone |
+| API endpoints, autonomous repairs, prediction? | Stop or choose a separate tool | `api-fuzzer`, autonomous flags and prediction config are unsupported. Quantum and the prediction library are parked, not target tests. |
 
-> *We don't build tests. We build the immune system of software.*
+## Start here (packed or checkout)
 
-See [docs/project/vision.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/project/vision.md) for the durable north-star vision and [docs/project/product-posture.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/project/product-posture.md) for the current product maturity snapshot.
-
-## Components
-
-| Path | Description |
-|------|-------------|
-| `src/` | TEST-CAPABILITIES testing framework (operation kernel, orchestrator, self-healing; the quantum simulator and prediction engine are parked: present, tested, not testing capabilities) |
-| `bin/test-capabilities` | TEST-CAPABILITIES CLI |
-| `external/bombadil` | Parked repo-local Bombadil-compatible binary fallback, intentionally excluded from packed npm artifacts |
-| `examples/demo/` | Built-in zero-external-dependency demo fixture for first functional proof |
-| `prompts/` | LLM testing prompts (cli-tester, web-tester, api-tester) |
-| `docs/` | Testing guides and frameworks |
-
-## Documentation
-
-| Doc | Description |
-|-----|-------------|
-| [docs/project/vision.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/project/vision.md) | Durable product vision and strategic direction |
-| [docs/project/product-posture.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/project/product-posture.md) | Current product maturity, supported/unsupported boundary, and major gaps |
-| [docs/TEST-CAPABILITIES-FRAMEWORK.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/TEST-CAPABILITIES-FRAMEWORK.md) | TEST-CAPABILITIES autonomous testing framework |
-| [docs/LLM-TESTING-GUIDE.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/LLM-TESTING-GUIDE.md) | Guide for LLM-driven testing |
-| [docs/DECISION-MATRIX.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/DECISION-MATRIX.md) | Tool selection decision matrix |
-| [docs/adoption/](https://github.com/tryingET/test-capabilities/tree/v0.4.0/docs/adoption) | Greenfield, brownfield, minimal first-run, and Bombadil adoption guides |
-| [docs/dev/ts-quality-screening.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/dev/ts-quality-screening.md) | Repo-local deterministic screening proof path via `ts-quality` |
-| [docs/npm-publishing-checklist.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/npm-publishing-checklist.md) | Public npm release readiness checklist |
-| [docs/releases/release-workflow.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/releases/release-workflow.md) | GitHub Release → npm Trusted Publishing workflow |
-| [docs/api/](https://github.com/tryingET/test-capabilities/tree/v0.4.0/docs/api) | TEST-CAPABILITIES API reference docs |
-
-## Polished core use case
-
-The first public release is centered on one zero-external-dependency flow: **CLI smoke + observation diagnostics**.
+Use Linux, Node.js 22+, a trusted environment and a **new private directory**, without project
+credentials, user browser profiles or untrusted executables on PATH. With an approved local tarball
+and dependencies available offline, install into that directory, not into the target:
 
 ```bash
-node ./bin/test-capabilities doctor --json
-node ./bin/test-capabilities demo --json
+umask 077
+npm install --offline --ignore-scripts --no-save /absolute/path/to/approved.tgz
+tc="$PWD/node_modules/.bin/test-capabilities"
 ```
 
-This proves the package can load, run a real CLI command through `cli-tester`, and emit `observation.v1` diagnostic evidence without a surf CLI, Bombadil, network access, or a target application.
-For the full `doctor -> init -> demo -> test --json` path, use [Minimal CLI smoke walkthrough](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/adoption/minimal-cli-smoke-walkthrough.md). For adoption strategy, use [Greenfield bootstrap](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/adoption/greenfield-bootstrap-how-to.md) or [Brownfield integration](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/adoption/brownfield-integration-how-to.md). See [`examples/demo/README.md`](https://github.com/tryingET/test-capabilities/blob/v0.4.0/examples/demo/README.md) for the packaged demo fixture.
+In a trusted checkout instead, after `npm ci` and `npm run build`, set
+`tc="$PWD/bin/test-capabilities"` before changing to the private directory. Use **one** build.
+The tarball includes this README, CLI, compiled library and types, sample config,
+[demo](examples/demo/README.md) and schemas, **not** source, docs, prompts, flows, passport,
+Surf, Bombadil or a browser. Never run a sample suite without inspecting every enabled agent.
+
+```bash
+"$tc" capabilities --json
+"$tc" test --help
+```
+
+This [catalog](schemas/testcapabilities.capabilities.v1.schema.json) is static. Read `support`,
+`effect`, flag behavior and sensor prerequisites; `assessment` stays `not_checked` for configured,
+operational and proven. For an unfamiliar local project, from its directory use the same
+trusted executable with `inspect . --json` and `plan . --json`. Bounded metadata hints don't
+execute project code, select a suite, discover a usable URL or grant access. Resolve ambiguity
+with the owner. Return to the private directory. With permission to probe installed tools,
+`"$tc" doctor --json` checks the package (optional tools may only warn). With permission to
+run the packaged fixture, `"$tc" demo --json` exercises `cli-smoke-observation`, not your app.
+Treat its `coreUseCase.commands` target overrides as syntax examples only. They do not select a
+CLI-only config and could run unrelated sensors. Use the explicit file below instead.
+
+### CLI: generate and diagnose
+
+With permission to create `cli.yaml`, generate a CLI-only config. Inspect it. The negative
+control names a nonexistent file; expect exit 1, `preflight.status: blocked` and
+`cli_not_executable`. **Do not test that request.**
+
+```bash
+"$tc" init --output cli.yaml --target node
+"$tc" doctor --for test --config cli.yaml --json --target ./absent
+```
+
+For the distinct `node` request, check the exact configuration, working directory and environment:
+
+```bash
+"$tc" doctor --for test --config cli.yaml --json
+"$tc" plan --config cli.yaml --json
+```
+
+[Preflight](schemas/testcapabilities.doctor-test.v1.schema.json) may probe tools, not the target.
+Require `preflight.status: ready` (exit 0); on `blocked` or `unknown` (exit 1) inspect required
+dependencies and `nextActions`, then stop. A [plan](schemas/testcapabilities.plan.v1.schema.json)
+can exit 0 even if blocked. Inspect `status`, `checks`, `testEffect`, each agent's permission and
+expected evidence, and `stopReasons`. Expect `ready` with only `authorization_required` here.
+No candidate means no planned execution. Neither step proves behavior or grants permission.
+
+### CLI: one authorized execution
+
+Confirm the executable, effects, output handling and storage with the owner. Use only a fresh
+private `cli.json` and a **separate trusted record** path `pins` for stderr. Pass the approved
+`candidate.argv` as separate arguments, never joined shell text. For this exact example set
+`digest` to the 64 hex digits after `--expect-plan=` in that array. Compare all arguments;
+append only `--capture` for the agreed redacted result. No `--target`, `--quick` or supersession.
+
+```bash
+(set -C; "$tc" test --config=cli.yaml --expect-plan="${digest:?}" --json --capture >cli.json 2>"${pins:?}")
+```
+
+That's the test, not a preview. A mismatch refuses; don't drop the check. The digest checks
+freshness, not identity of all dependencies or safety. Continue to **Explain** below.
+
+### Web: reproduce a page observation instead
+
+Use a separate approved disposable setup, **not a live profile**. Supply external
+nicobailon/surf-cli (recommend 2.20.0+), its extension and native host, and a running isolated
+Chromium. Set `TEST_CAPABILITIES_SURF_BIN` to the trusted absolute executable. Otherwise the
+wrapper searches PATH then `~/.local/bin/surf`. Retired `TEST_CAPABILITIES_SURF_GO_BIN` and
+`TEST_CAPABILITIES_SURF_GO_REPO` refuse. Surf probes `--help-full` first and only needs
+`--version` if the header lacks a version. Require `wait.ready` and `extract`, not just semver.
+Check `surf doctor --browser chromium --json` on that binary for socket/manifest health.
+
+Use a known loopback fixture. For example, with permission, in a separate terminal on an unused
+port serve only this page; stop that foreground server with Ctrl-C when finished:
+
+```bash
+node -e 'require("node:http").createServer((_,r)=>{r.setHeader("Content-Type","text/html");r.end("<title>Fixture</title><main>Ready</main>")}).listen(4173,"127.0.0.1")'
+```
+
+Save this as a fresh private `web.yaml`:
+
+```yaml
+# web.yaml
+version: '2.0'
+name: Fixture page
+targets: {web: 'http://127.0.0.1:4173/'}
+agents: {page: {type: surf}}
+```
+
+```bash
+"$tc" plan --config web.yaml --json
+"$tc" doctor --for test --config web.yaml --json
+```
+
+Missing Surf: expect `surf_missing`, blocked preflight, **stop**. Even with Surf present a
+static plan cannot probe the page (`unknown`, `web_unprobed`, no candidate). Never invent a
+digest. This is not an unknown **execution**. A separate direct test is possible only after
+ready preflight, independent confirmation of the fixture, exact origin, config and tool, and
+explicit authorization for browser access and recording. No unresolved acts. With new `pins`:
+
+```bash
+(set -C; "$tc" test --config web.yaml --json --capture >surf.json 2>"${pins:?}")
+```
+
+Expect Surf evidence for the owned tab, not proof of login, submission or other URLs.
+If raw diagnostics are required **instead**, agree on private handling before execution and
+choose plain `test --config web.yaml --json` without capture. Inspect `runId`, `effect`,
+`effectiveConfig`, `result.observations`, findings and `summary.determination`; don't run twice.
+For standalone inspection the alternative is `surf explore --url http://127.0.0.1:4173/ --depth 1 --json`;
+look for matching browser-state URLs and verified probes, not process exit. Explore ignores
+`--config` and refuses `--file`. It isn't a saved `test` result.
+
+### Explain (offline, no replay)
+
+Keep [saved stdout](schemas/testcapabilities.saved-result.v1.schema.json) byte-for-byte, including
+the final newline. From the independent stderr JSON record retrieve `runId` as `run_id` and
+`sha256` as `sha256` (not the plan digest). Use `surf.json` instead of `cli.json` for web.
+
+```bash
+"$tc" explain cli.json --run-id "$run_id" --sha256 "$sha256" --json
+```
+
+- A complete [explanation](schemas/testcapabilities.explain.v1.schema.json) is `historical_only`.
+  Pins bind bytes and run, not authorship. Confirm `saved.runId`, `effect`, `observed.steps`
+  (expect `cli` or `surf` success with evidence here), coverage gaps, issues and
+  `saved.determination.value`. Redaction omits the subject; keep the approved request separately.
+- `verified` covers only observed checks. `failed` may mean refusal or runtime fault rather than
+  target failure. `unverified` lacks sufficient evidence. `indeterminate` means unresolved effect.
+  A test exits 0 only for verified; 1 can carry a complete result. An error is not a verdict.
+  Explain exit 0 means a report, not a pass. Neither a plan nor an applied receipt proves a target.
+- **Stop** on interruption, missing/mismatched evidence, `observed.effectUnresolved` (even on
+  failure), or `attempting`/`unknown` receipts. Preserve files and locks for independent operator
+  inspection of post-state. Never retry, clear or supersede to recover evidence.
+- Optional Linux alternative **instead of capture**: `--retain-last --json` writes one private
+  project slot. Use a trusted owner-only physical directory with config directly in it; protect
+  `.test-capabilities-last/` from sync and Git. `explain --last --json` there refuses after 24h.
+  Compare pins independently. The next CLI test can invalidate it even without opt-in. Pending
+  means stop. No global history. Plain `test --json` is sensitive and not explainable this way.
 
 ## Capability Contract
 
-Start with `test-capabilities capabilities` or `test-capabilities capabilities --json`. The latter
-prints `testcapabilities.capabilities.v1`, also available as `discoverCapabilities()` from the package
-root. This is static discovery: no configuration, tool or target checks. **Configured, operational and
-proven are all `not_checked`**, even for supported routes. Check `doctor` separately for preflight;
-inspect actual observations and the run determination for target evidence. Never retry an unknown
-outcome automatically.
+**Effective targets.** A URL `--target` replaces only `targets.web`. It needs an enabled `surf`
+or `bombadil` agent or effective quantum (simulation only; still need an enabled sensor).
+Other nonempty overrides replace `targets.cli`. `cli-tester` still needs its CLI; web-only does
+not. `--quick` disables quantum and prediction, not other sensors or mutations. Prefer a reviewed
+config. For direct overrides match preflight to the same effective request. Doctor has no
+`--quick` switch; use a config with the intended settings instead.
 
-For an unfamiliar local project on Linux, use a **trusted installation** outside that project:
+**Mutation is separate work.** `surf plan` reads a form and writes a private artifact; `surf apply`
+even without submit can fill. `surf flow --file FILE` uses an owned tab and bound loopback CDP;
+it may already act before stopping at a submit. Not a preview. Acts require approved
+`mutation.allowOrigins` and durable receipts. Submit additionally requires `--submit` with
+`--confirm-plan` or `--confirm-flow` and the matching content token; require the declared
+postcondition, never submit twice. Surf `assert`, `compare`, `replay` are unsupported.
 
-```bash
-test-capabilities inspect . --json
-```
+For selector proposals only, use `heal --dir ./tests --dry-run` on approved inputs. Optional
+`--proposal-output` and `--verification-output` write artifacts; applicability in memory is not
+a passing test. **Omitting `--dry-run` selects apply.** Only a separately authorized write with
+an external restore checkpoint (`--checkpoint-ref`), reviewed proposals (`--proposal-input`),
+matching root and receipts belongs there. Never force a review-required or frame repair.
 
-This returns `testcapabilities.inspect.v1` hints, not a run. Look at `status`, `ambiguity` and
-`gaps` before using the evidence locations. A declared executable may not exist, and a web hint
-is not an address. The bounded scan reads names, metadata and small `package.json` files only;
-it neither loads project code or config nor probes tools or targets. It grants no permission.
+**Bombadil is an external tool requirement**, never bundled. Prefer a trusted explicit
+`TEST_CAPABILITIES_BOMBADIL_BIN`. Only clean exact `bombadil 0.5.0` and `bombadil 0.8.1`
+`--version` replies (exit 0, empty stderr); no retry with another syntax. These are adapter
+command shapes, not standalone instructions: bypassing the wrapper bypasses its safeguards.
 
-To decide what to check next, use `test-capabilities plan .` or, for a known suite,
-`test-capabilities plan --config suite.yaml --json`. A successful exit means **plan produced**.
-Project hints never select a test. Read `stopReasons`, the ordered `checks`, each agent's
-`permission` and `expectedEvidence`. Even a ready `candidate` requires separate authorization;
-its argument array includes a freshness check, not a grant. Never join it into shell text.
-See [static test planning](docs/api/cli.md#static-test-planning) for limits and refusal cases.
+| Dialect | Browser | Experimental terminal |
+|---|---|---|
+| 0.5.0 | `bombadil test` or `test-external`; fresh same-origin JSONL trace with supported violation and matching exit for a finding | `bombadil terminal test -- COMMAND ARGS…`; attempt only |
+| 0.8.1 | `bombadil browser test` or `browser test-external`; `--time-limit` at least 1s, `--exit-on-violation` | `bombadil terminal test … -- COMMAND ARGS…`; matching typed terminal trace required |
 
-To keep a result from **one authorized test**, add `--capture --json`. Save stdout unchanged
-and keep the run ID and SHA-256 from stderr separately. After interruption, use
-`test-capabilities explain FILE --run-id UUID --sha256 DIGEST --json` to read that result offline.
-It explains what was observed then, not what works now. Missing evidence or an unknown effect?
-Stop, preserve receipts and involve the operator. **Never rerun to recover a missing result.**
-For a single private slot in this Linux project instead, explicitly use `--retain-last --json`
-on that authorized test, then `test-capabilities explain --last --json` in the same directory.
-There is no global history. The next CLI test invalidates the slot even without opt-in; a
-pending marker means stop. See [retention and recovery](docs/api/cli.md#private-project-result).
+With 0.8.1 omit `output_path` for a fresh private binary trace; `trace --json FILE` must decode
+an action after initial state on exit 0 or a matching final violation on exit 2. A short-lived
+process may see no action. Both fuzzers mutate: isolated controlled targets, separate permission,
+durable receipts and for web an allowlisted origin. `terminal.command` wins over literal
+`targets.cli`; use `terminal.args` separately. No browser origin check protects a terminal.
+Output or an applied receipt alone is not target proof. Neither fuzzer supplies a coverage
+denominator; a fuzzer alone cannot verify a run (test exit 1).
 
-`<command> --help` marks compatibility syntax, including `predict`, `visualize`, `report` and
-`test --autonomous` / `--self-heal`, as unsupported. These fail closed. Surf shares one parser:
-check the action labels (`--file` is for flow; explore ignores `--config`). Neither a parseable flag
-nor a present external tool implies support or permission.
-
-First public happy path:
-
-```bash
-npx test-capabilities doctor
-# or from a checkout
-node ./bin/test-capabilities doctor --json
-```
-
-`doctor` has no Surf/Bombadil requirement: missing optional external runtimes are reported as warnings while package/runtime readiness checks remain required. When a surf CLI is found, `doctor` probes its version and mechanisms and runs `surf doctor --browser <TEST_CAPABILITIES_SURF_BROWSER|chromium> --json`, reporting the native-host socket and manifest state.
-
-For a particular suite, run `test-capabilities doctor --config FILE --for test --json` with the
-same working directory, environment and optional `--target` as the intended test. Generic doctor
-can pass even if the configured executable is missing. Read `preflight.status` (`ready` exits 0;
-`blocked` and `unknown` exit 1), then inspect required dependencies by agent and `nextActions`.
-This checks local prerequisites only. **It does not run the target, grant permission or verify it.**
-Stop on an uncertain outcome. See `schemas/testcapabilities.doctor-test.v1.schema.json` in the package.
-
-Except for static discovery, inspection, planning, offline explanation and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
-That registry owns the supported routes, their input schemas, their executors, and their structured result shapes so the CLI wrapper stays thin.
-For Surf-backed web exploration, the runtime is the upstream [nicobailon/surf-cli](https://github.com/nicobailon/surf-cli) CLI (`surf`, v2.20.0 or later), which carries typed page readiness (`wait.ready`/`page.readiness`), owned-tab extraction (`extract`) and `frame.diagnose` upstream (v2.18.0 needed the `feat/site-independent-mechanisms` branch for them). The supported orchestrator resolves it through `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, probes `surf --version` and `surf --help-full`, and refuses to explore with a build that lacks `wait.ready` or `extract` instead of degrading silently. The retired `surf-go` fork is not supported: `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed with a retirement message. `surf explore` opens its own tab (`tab.new`), gates it with `wait.ready` (login, challenge, not-found, error and timeout states refuse the page with the surf error code), runs explicit browser-state/DOM probes through `js`, extracts same-origin links through `extract` for bounded `--depth` exploration from 1-3, closes the tab, and reports graded user-flow coverage from verified probe counts; empty output, non-JSON output, and probe results without a matching browser-state URL fail closed as unverified coverage. The `SURF_SOCKET` environment variable is passed through to the surf CLI unchanged.
-For Bombadil-backed web exploration, the supported orchestrator resolves the binary through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`.
-A Bombadil-compatible source checkout only overrides the parked repo-local fallback once it has a built `target/release/bombadil` or `target/debug/bombadil`; upstream Bombadil 0.5 centralizes builds and no longer requires `esbuild`, though local source builds may still need project-specific prerequisites such as `trunk` or the project Nix shell.
-Bombadil 0.5.0 and 0.8.1 request headers, trace output paths, trace reproduction, viewport/instrumentation/permission knobs, and `test-external` debugger settings are exposed through `agents.<name>.bombadil` config. Bombadil's disabled-control skipping, quiescence timers, and dialog auto-accept behavior come from the resolved Bombadil binary itself. A bounded experimental `terminal-fuzzer` agent wraps `bombadil terminal test -- <command> [args...]` and emits normalized `observation.v1` runtime evidence whose subject is the resolved terminal command, without claiming production stability or autonomy.
-
-Only exact `bombadil 0.5.0` and `bombadil 0.8.1` version replies are supported. `doctor` checks an explicitly selected binary or built checkout without testing a target. Before exploration the adapter checks `--version` once, never retries the action with another syntax and refuses unknown replies. With 0.8.1, omit `output_path` for a fresh private trace file. Exit 0 requires a decoded action after the initial state for a clean observation; exit 2 requires a matching final structured violation. An exit 1 trace header is not a property failure.
-
-**An applied fuzz receipt is not a pass.** Output can consume the attempt without observing the target. For legacy Bombadil 0.5.0, a browser property finding needs a fresh, same-origin trace with a supported violation and the corresponding exit code. Terminal output alone never proves a target property. Neither fuzzer supplies an edge-case denominator: coverage stays **unmeasured** unless another sensor measures it. A fuzzer alone cannot verify the run (CLI exit 1).
-
-Packed npm consumers should treat Bombadil as an external tool requirement: the package intentionally excludes `external/bombadil`, and `npm run consumer:smoke` verifies that a packed consumer without `TEST_CAPABILITIES_BOMBADIL_BIN`, `TEST_CAPABILITIES_BOMBADIL_REPO`, or `bombadil` on `PATH` receives a clear failing Bombadil finding instead of a fake pass. See [docs/project/bombadil-distribution-posture.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/project/bombadil-distribution-posture.md) and [docs/adoption/bombadil-0.5-how-to.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/adoption/bombadil-0.5-how-to.md). The same packed-consumer smoke also proves calibrated `root_cause` and low-calibration non-authoritative `propagation` observations survive through the distributed library API.
 
 ### Implemented today
 
@@ -144,7 +231,7 @@ Packed npm consumers should treat Bombadil as an external tool requirement: the 
 | `cli-tester` orchestrator agent | Implemented | Executes `<targets.cli> --help` as a capability-backed smoke |
 | `surf explore` | Implemented | Opens an owned surf tab, gates it with `wait.ready` typed states, runs explicit browser-state/DOM probes, optionally follows same-origin links through `extract` with `--depth 1..3`, and fails closed unless the seed page verifies browser-state evidence |
 | a11y snapshot observation channel | Implemented | An optional, read-only second observation channel on the tab a surf run already owns: `surf explore --a11y-snapshot[=required]` or `agents.<name>.observation.a11ySnapshot`. Chromium's own accessibility tree (`Accessibility.getFullAXTree` over the loopback CDP endpoint, out-of-process frames through their own sessions, shadow DOM included) is rendered as structure and written as `a11y-snapshot.v1` under `receipts.dir/<runId>/` at 0600; the envelope carries the sha256 digest, the `{role, name}` refs map, the role counts and `semanticCoverage`. `openA11yLiveView` gives `evaluateA11yAssertion` a reader for `visible`, `text` and `attr`. Off by default; a non-loopback or unreachable endpoint, an ambiguous tab or an empty tree is a typed refusal. Chosen by a measured series against surf's own tree (`docs/project/2026-09-26-a11y-producer-switch.md`) |
-| frame root cause | Implemented | `surf explore --ready-selector <css>` (or `agents.<name>.readySelector` on a surf agent in a `test` run) puts a selector into the readiness gate, and a selector the gate cannot reach gets one read-only `surf frame.diagnose` in the same owned tab. The page's frames become typed topology and the answer is a determination - `excluded`, `confirmed`, `suspected`, `undetermined`, `unavailable` - carried on the probe and the finding. `confirmed` requires the test author's `--frame-hint 'urlPrefix=...'` or `'selector=...'` (`agents.<name>.frameHint` in a `test` run) resolving to exactly one reachable candidate; it is the only value that files `frame_boundary`, and everything short of `excluded` is reported as `browser_coverage_gap`, a limit of the sensor rather than a fault of the target. The healer refuses a confirmed boundary with the `frame.switch` the repair needs, and caveats a suspected one into review |
+| frame root cause | Implemented | `surf explore --ready-selector <css>` (or `agents.<name>.readySelector` on a surf agent in a `test` run) puts a selector into the readiness gate, and a selector the gate cannot reach gets one read-only `surf frame.diagnose` in the same owned tab. The page's frames become typed topology and the answer is a determination - `excluded`, `confirmed`, `suspected`, `undetermined`, `unavailable` - carried on the probe and the finding. Confirmation can use a unique reachable `--frame-hint` or, without a hint, a successful `--frame-probe` with one hit and all candidates answering; it is the only value that files `frame_boundary`, and everything short of `excluded` is reported as `browser_coverage_gap`, a limit of the sensor rather than a fault of the target. The healer refuses a confirmed boundary with the `frame.switch` the repair needs, and caveats a suspected one into review |
 | `surf plan` | Implemented | Reads a form in an owned tab and writes a reviewable 0600 plan artifact: resolved selectors, intended values, the one control that may be clicked (or an explicit ambiguous/none), the form-level buttons that never may, a page fingerprint and an RFC 8785 approval token over the plan's content. Read-only; a field that resolves to a button is refused |
 | `surf apply` | Implemented | Carries out a plan on a runner whose addressable set is the plan's own fields plus, in submit mode only, the identified control. Default fill mutates and requires an allowlisted origin even without submit; `--submit` needs `--confirm-plan <token>` and an origin in `mutation.allowOrigins`; one receipt per act, written before the click, and a submitted plan is never submitted twice |
 | `surf flow` | Implemented | Uses loopback CDP. May mutate before reaching a submit step. Acts need allowlisted origins and receipts; submits also need `--submit` and `--confirm-flow`. |
@@ -173,7 +260,7 @@ These surfaces fail clearly when enabled or invoked:
 - `test` flags: `--autonomous`, `--self-heal`, `--predict`, `--fail-threshold`, `--upload-artifacts`, `--report`
 - surf actions: `assert`, `compare`, `replay`
 
-## Changes in 0.4.0
+## Changes in 0.4.0 (checkout history, not npm verification)
 
 The 0.4.0 line removes surface before any quality floor is measured, then adds the kernel objects from the 2026-09-07 surf-learnings plan. Removed at 0.4.0 (each with its replacement):
 
@@ -187,7 +274,10 @@ Also in this line: the config schema lives in `src/core/config.ts` and is export
 
 The complete v0.3.0-to-v0.4.0 source scope also includes frame-aware CDP actions, open-shadow
 paths, bounded receipted `surf flow`, interruption/parser hardening and context no-replay.
-See the [v0.4.0 release notes](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/releases/2026-10-03-v0.4.0-github-release.md).
+Historical checkout record: `docs/releases/2026-10-03-v0.4.0-github-release.md`.
+
+### Current local safety contract (not a release claim)
+
 For low-level `CdpActions.evaluate`, arbitrary scripts no longer retry after context loss;
 only an explicitly pure read may opt in using the third argument `"read_only"`, independently
 of execution world. This is recovery intent, not purity enforcement or mutation authorization.
@@ -197,9 +287,9 @@ Mutating a page is a prepared act, not a call. `surf plan` writes what an operat
 
 The browser surface is a scope, not an object with authority. Every surf command carries a static effect class the caller cannot override; the run acts only in a tab it created (`owned_tab_required` otherwise); page-side `js` has no class until the caller declares one, and a `read_only` claim is checked against a denylist before any process starts (`read_only_violation`); a read-only attempt whose own evidence shows the page moved forfeits its retry budget (`read_only_violation_observed`); and a browser step whose process reported nothing is `unknown` behind a receipt, never a target fault.
 
-An exit code is no longer a verdict. Every sensor step carries a typed `ResultOutcome` with a basis, and the run composes them into `TestResult.determination { value, basis, reason }` next to `passed` (which is now `determination.value === "verified"`). The values are `verified`, `failed`, `unverified` and `indeterminate`; exit codes stay 0/1, with `unverified` and `indeterminate` mapping to 1 (operator decision D3), and `docs/api/errors.md` carries the mapping. `test --json` gains `determination`, `outcomes`, `bases`, `runId`, `effect` and `mutations`; `surf explore --json` gains `probes[].outcome`, `probes[].frameRootCause` and `pages[].observations`. Every field is additive.
+An exit code is no longer a verdict. Every sensor step carries a typed `ResultOutcome` with a basis, and the run composes them into `TestResult.determination { value, basis, reason }` next to `passed` (which is now `determination.value === "verified"`). The values are `verified`, `failed`, `unverified` and `indeterminate`; exit codes stay 0/1, with `unverified` and `indeterminate` mapping to 1 (operator decision D3), and `docs/api/errors.md` carries the mapping. `test --json` exposes `summary.determination`, `result.outcomes`, `runId` and `effect`; `surf explore --json` gains `probes[].outcome`, `probes[].frameRootCause` and `pages[].observations`. Every field is additive.
 
-Failures are typed. A framework error carries a registered code: text mode prints `<message> [code]` on stderr, `--json` prints `{"error": {code, message, details}}` on stdout and exits 1, and a mutation refusal lists the receipts that blocked it in `details.receipts` together with the exact `--supersede-receipt <id>` line that resolves it.
+Failures are typed. A framework error carries a registered code: text mode prints `<message> [code]` on stderr, `--json` prints `{"error": {code, message, details}}` on stdout and exits 1, and a mutation refusal lists the receipts that blocked it in `details.receipts` if available. A printed recovery option is not authority to use it.
 
 ### What an existing 0.3.x setup has to change
 
@@ -209,12 +299,19 @@ Failures are typed. A framework error carries a registered code: text mode print
 | run a CLI target that exits 0 and prints nothing | `empty_result` with basis `no_evidence`, `determination: unverified` and exit 1 - a silent command is not a pass | declare the shape: `agents.<name>.expect.output: empty` (with `empty_marker`/`payload`/`error_envelope` as needed), which records who declared it, or make the target print its evidence |
 | run a `bombadil` agent against an unlisted web origin | `mutation_origin_not_allowed` before anything is spawned | name the origin in `mutation.allowOrigins` in the config; there is no flag and no environment variable that adds one |
 | run a mutating agent with `receipts.dir` inside `$TMPDIR`, a CI job workspace or a disposable worktree | `mutation_receipts_ephemeral`: an interlock that vanishes with the workspace is not an interlock | point `receipts.dir` at a durable directory, or accept it explicitly with `receipts.ephemeral: true` (recorded in every receipt written under it) |
-| interrupt a mutating run | the next run for that step refuses with `mutation_replay_refused` and names the in-doubt receipt | inspect the target, then re-run with `--supersede-receipt <id>`; `doctor` reports the in-doubt count and the store it found |
+| interrupt a mutating run | the next run for that step refuses with `mutation_replay_refused` and names the in-doubt receipt | stop and preserve the lock for independent operator inspection; `doctor` reports the in-doubt count and the store it found |
 | use `quantum` or the prediction API as a testing capability | the same output as before, now marked parked everywhere it is documented | nothing to change; they contact no target and never influence a verdict (operator decision D1) |
-| parse `test --json` | the same envelope with additive fields | nothing; `passed` still means what it meant, and every new field is optional |
+| parse `test --json` | the same envelope with additive fields | nothing; read the determination and classified outcomes, not just `passed` |
 | use low-level `CdpActions.evaluate` and depend on automatic context retry | two-argument calls still work, but a lost arbitrary-script result is not replayed in either world | pass `"read_only"` as the third argument only for an actual pure read; keep mutating work inside the kernel receipt/approval boundary |
 
-## Commands
+## Checkout only
+
+In the matching source revision (not the tarball): start with
+`docs/adoption/minimal-cli-smoke-walkthrough.md` or `docs/api/getting-started.md`.
+Use `docs/LLM-TESTING-GUIDE.md` and `prompts/web-tester.md` for delegation,
+`docs/api/cli.md` and `docs/api/api-reference.md` for details,
+`docs/project/product-posture.md` and `governance/capability-passport.json` for scope.
+These are maintainer commands for trusted isolated environments, not package instructions.
 
 ```bash
 # Quality gates
@@ -227,32 +324,6 @@ npm run coverage:ratchet # Coverage floors per Node major, the changed-lines gat
 npm run consumer:smoke # Packed-artifact consumer contract smoke
 npm run truth:gate       # Cross-check portable runtime/package/docs/passport truth surfaces
 npm run release:check    # Release preflight (quality + truth-gated diagnostic corpora + packed-artifact verification)
-
-# First-run proof (full walkthrough: docs/adoption/minimal-cli-smoke-walkthrough.md)
-node ./bin/test-capabilities doctor
-node ./bin/test-capabilities demo --json
-
-# Build
-npm run build          # TypeScript build
-
-# TEST-CAPABILITIES CLI
-npm run test-capabilities                # Run TEST-CAPABILITIES CLI
-node ./bin/test-capabilities init --output ./test-capabilities.yaml --target node --force
-node ./bin/test-capabilities doctor --config ./test-capabilities.yaml --target node --json
-node ./bin/test-capabilities test --config ./test-capabilities.yaml --json
-node ./bin/test-capabilities quantum --target https://example.com   # parked route (D1): simulator output, no target evidence
-node ./bin/test-capabilities surf explore --url https://example.com
-node ./bin/test-capabilities heal --dir ./tests --dry-run
-node ./bin/test-capabilities heal --dir ./tests --dry-run \
-  --proposal-output artifacts/heal-proposals.json \
-  --verification-output artifacts/heal-verification.json
-node ./bin/test-capabilities heal --dir ./tests --dry-run \
-  --findings-input artifacts/orchestrator-findings.json \
-  --proposal-output artifacts/heal-proposals.json
-node ./bin/test-capabilities heal --dir ./tests --checkpoint-ref checkpoint/test-capabilities/heal-001
-node ./bin/test-capabilities heal --dir ./tests \
-  --proposal-input artifacts/heal-proposals.json \
-  --checkpoint-ref checkpoint/test-capabilities/heal-001
 
 # Testing
 npm test                  # Run node contract tests
@@ -269,17 +340,9 @@ npm run docs:list            # List relevant docs for a task
 npm run docs:list:workspace  # Workspace-wide doc scan
 ```
 
-## Screening proof path
-
-Repo-local `ts-quality` screening currently starts with a narrow operation-kernel slice over the test-capabilities source surface. For the wrapper, commands, and changed-scope rules, see [docs/dev/ts-quality-screening.md](https://github.com/tryingET/test-capabilities/blob/v0.4.0/docs/dev/ts-quality-screening.md).
-
 ## Capability drill
 
-To exercise the shipped capabilities against deterministic local fixtures, run:
-
-```bash
-npm run capability:drill
-```
+Choose the deterministic shim explicitly, not auto-detection on a live machine.
 
 What it checks today:
 - `test` succeeds on a real CLI smoke target and rejects inert URL overrides in quick mode
@@ -295,14 +358,8 @@ What it checks today:
 Surf modes:
 
 ```bash
-# Auto-detect: use the real surf CLI when `surf doctor` is OK, otherwise a deterministic shim
-npm run capability:drill
-
 # Force the deterministic shim path
 bash ./scripts/capability-drill.sh --surf-mode shim
-
-# Require a real surf CLI whose `surf doctor --browser chromium` is OK
-bash ./scripts/capability-drill.sh --surf-mode real
 
 # Emit machine-readable JSON for automation
 bash ./scripts/capability-drill.sh --json --surf-mode shim --skip-build
@@ -384,7 +441,7 @@ bash ./scripts/bombadil-rich-smoke.sh --keep-temp
 
 The richer fixture currently lives at `examples/bombadil-rich/site/` and includes intra-origin navigation, toggles, select inputs, a form, and stateful UI so Bombadil can explore more than the minimal capability-drill page.
 
-## Structure
+## Checkout structure
 
 ```
 test-capabilities/
@@ -397,7 +454,7 @@ test-capabilities/
 │   ├── learnings/     # Crystallized patterns
 │   └── system4d/      # System4D framework docs
 ├── examples/          # Test patterns, sample specs
-├── external/          # Vendored tools (bombadil)
+├── external/          # Parked checkout fallback, not packed
 ├── flows/             # Test flow definitions
 ├── ontology/          # Generated test artifacts
 ├── policy/            # Stack lane, security policies
@@ -405,7 +462,7 @@ test-capabilities/
 ├── src/               # TEST-CAPABILITIES framework source
 │   ├── core/          # Orchestrator
 │   ├── healing/       # Self-healing
-│   ├── integrations/  # External tool clients
+│   ├── types/         # Shared types
 │   ├── prediction/    # Prediction engine
 │   └── quantum/       # Quantum simulator
 ├── scripts/           # CI, quality gates, tooling

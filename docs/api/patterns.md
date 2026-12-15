@@ -6,7 +6,9 @@ read_when:
 type: "reference"
 ---
 
-# Integration Patterns
+# Integration patterns
+
+Checkout reference, not published npm 0.4.0. Start with the [README](../../README.md). These are separate examples, not a script: run only approved operations on isolated fixtures after exact preflight. Stop on uncertainty. Quantum and prediction are parked, not target tests.
 
 > Supported integration patterns for the current runtime contract.
 
@@ -20,13 +22,11 @@ import { executeCliOperation } from 'test-capabilities';
 const output = await executeCliOperation(
   { command: 'test' },
   {
-    config: './test-capabilities.yaml',
-    target: 'node',
-    quick: true,
+    config: 'cli.yaml', // reviewed CLI-only example from the README
   },
 );
 
-console.log(output.summary.health);
+console.log(output.summary.determination);
 ```
 
 Use this when you want the shipped fail-closed command surface from TypeScript without shelling out to the CLI binary.
@@ -71,11 +71,13 @@ async function runCliSmoke(command: string) {
 ```typescript
 import { createTestCapabilities } from 'test-capabilities';
 
-async function runBombadilExploration(origin: string) {
+async function runBombadilExploration() {
+  const origin = 'http://127.0.0.1:3000'; // separately approved disposable fixture
   const suite = createTestCapabilities({
     version: '2.0',
     name: 'Bombadil Exploration',
     targets: { web: origin },
+    mutation: { allowOrigins: [origin] },
     agents: {
       web: {
         enabled: true,
@@ -98,50 +100,35 @@ async function runBombadilExploration(origin: string) {
 }
 ```
 
-Use this when you want a supported, bounded Bombadil run through the orchestrator instead of calling the binary ad hoc. The runtime resolves `TEST_CAPABILITIES_BOMBADIL_BIN`, then a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO` or a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, then repo-local `external/bombadil`, then `bombadil` on `PATH`.
-If you cloned the Bombadil source repo, build it first so `target/release|debug/bombadil` exists; upstream Bombadil 0.5 no longer requires `esbuild`, though source builds may still need `trunk` or the project Nix shell.
+Use this when you want a supported, bounded Bombadil run through the orchestrator instead of calling the binary ad hoc. The runtime resolves `TEST_CAPABILITIES_BOMBADIL_BIN`, then a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, then repo-local `external/bombadil`, then `bombadil` on `PATH`.
+Require durable receipts. See [exact versions and evidence limits](config.md#agents). Neither a successful exit nor an applied receipt proves the target.
 
 ---
 
 ## Pattern: surf exploration wrapper
 
 ```bash
+# Syntax fixture only; use the approved loopback example from the README.
 test-capabilities surf explore --url https://example.com
 ```
 
-Use this when you want the TEST-CAPABILITIES command surface but the real work happens inside the surf CLI and its browser extension. The CLI/orchestrator exploration path resolves `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, refuses builds without `wait.ready`/`extract`, and runs in an owned tab gated by typed readiness; the internal `SurfClient` adapter (no longer exported since 0.4.0; the kernel `Session` interface replaces it in this release line) uses the same runtime and fails closed for unmapped methods.
+Use this when you want the TEST-CAPABILITIES command surface but the real work happens inside the surf CLI and its browser extension. The CLI/orchestrator exploration path resolves `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, refuses builds without `wait.ready`/`extract`, and runs in an owned tab gated by typed readiness. The [Session interface](api-surf.md) is exported.
 
 ---
 
-## Pattern: direct healing maintenance loop
+## Pattern: selector proposals only
 
-```typescript
-import { TestFileHealer } from 'test-capabilities';
-import fs from 'node:fs/promises';
-
-async function maintainTests(files: string[]) {
-  const healer = new TestFileHealer();
-
-  for (const file of files) {
-    const proposals = await healer.analyzeFile(file);
-
-    for (const proposal of proposals) {
-      if (proposal.confidence >= 0.9 && !proposal.requiresReview) {
-        await healer.applyProposal(proposal);
-      } else {
-        await fs.appendFile(
-          'healing-review.log',
-          `${proposal.file}:${proposal.line} ${proposal.oldSelector} -> ${proposal.newSelector}\n`,
-        );
-      }
-    }
-  }
-}
+```bash
+test-capabilities heal --dir ./tests --dry-run --proposal-output proposals.json --verification-output verification.json
 ```
 
+Use fresh private paths. Check [applicability and refusal reasons](api-healing.md), not confidence
+alone. No automatic apply. Omitting `--dry-run` selects apply; writes require separate permission,
+reviewed inputs, an external checkpoint and durable receipts.
+
 ---
 
-## Pattern: direct prediction monitoring
+## Pattern: direct prediction monitoring (parked)
 
 > The prediction engine is available as a library API even though the orchestrator CLI path keeps prediction fail-closed for now.
 
@@ -159,7 +146,7 @@ async function samplePrediction() {
 
 ---
 
-## Pattern: quantum canary run
+## Pattern: quantum simulation (parked)
 
 ```bash
 test-capabilities quantum --target https://staging.example.com --branches 250 --collapse

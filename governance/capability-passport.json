@@ -3,7 +3,7 @@
   "kind": "capability_passport_projection",
   "repo_name": "test-capabilities",
   "package_version": "0.4.0",
-  "projection_note": "Informational capability projection for this repo. Useful now, but not authoritative task or product state. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
+  "projection_note": "Informational projection for this checkout only. Not packed. Neither package_version nor verified establishes published behavior. Use capabilities --json in the matching local tarball. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
   "support_state_vocabulary": [
     "supported",
     "experimental",
@@ -25,7 +25,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "No implementation; enabling the API agent fails closed. No API probing or API coverage from this agent. Leave disabled; do not infer support from targets.api."
     },
     {
       "id": "agent:bombadil",
@@ -40,13 +41,14 @@
           "tests/orchestrator_fail_closed_contract.test.mjs",
           "tests/config_overrides_contract.test.mjs",
           "tests/cli_fail_closed_contract.test.mjs",
-          "tests/bombadil_runtime_contract.test.mjs"
+          "tests/bombadil_runtime_contract.test.mjs",
+          "tests/bombadil_modern_contract.test.mjs"
         ],
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
       "activation_requirements": [],
-      "notes": "Supported Bombadil runtime resolves TEST_CAPABILITIES_BOMBADIL_BIN first, then a built source checkout referenced by TEST_CAPABILITIES_BOMBADIL_REPO, then repo-local external/bombadil, then bombadil on PATH, and accepts only 0.5.0 or 0.8.1 and exposes browser-test options for headers, trace output, trace reproduction, viewport/instrumentation/permission knobs, and test-external debugger settings."
+      "notes": "Trusted external Bombadil (exact --version; no fallback retry), browser, targets.web, mutation.allowOrigins and durable receipts. 0.5.0: test or test-external. A finding needs a fresh same-origin trace, supported violation and matching exit. 0.8.1: browser test or browser test-external. At least 1s exploration. Omit output_path for a private trace. Fresh binary trace decoded with trace --json; exit 0 needs an action after initial state, exit 2 a matching final violation. Require fresh origin-bound trace evidence for a property finding. An applied receipt is not a pass. No coverage denominator; a fuzzer alone cannot verify a run. Provider order: TEST_CAPABILITIES_BOMBADIL_BIN, built TEST_CAPABILITIES_BOMBADIL_REPO, checkout-only external/bombadil, then PATH. No bundled runtime. Require a clean exact version reply, exit 0 and empty stderr. Inspect doctor --config <file> --for test --json for preflight only; it may probe tools."
     },
     {
       "id": "agent:cli-tester",
@@ -60,7 +62,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "A safe executable in targets.cli that accepts --help. Smoke only. --help is assumed read-only, not guaranteed. Inspect doctor --target <command> --json for resolution only."
     },
     {
       "id": "agent:surf",
@@ -75,13 +78,18 @@
           "tests/config_overrides_contract.test.mjs",
           "tests/cli_fail_closed_contract.test.mjs",
           "tests/capability_drill_contract.test.mjs",
-          "tests/surf_runtime_contract.test.mjs"
+          "tests/surf_runtime_contract.test.mjs",
+          "scripts/check-consumer-discovery.mjs"
         ],
-        "commands": ["npm test", "npm run capability:drill -- --surf-mode shim"]
+        "commands": [
+          "npm test",
+          "npm run capability:drill -- --surf-mode shim",
+          "npm run consumer:smoke"
+        ]
       },
       "attach_points": ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
       "activation_requirements": [],
-      "notes": "Supported Surf runtime uses the shared surf explore operation on the nicobailon/surf-cli CLI (v2.20.0 or later; the workstation runs the adopted build with page.read --nodes), resolves TEST_CAPABILITIES_SURF_BIN, surf on PATH, or ~/.local/bin/surf, refuses builds without wait.ready/extract and the retired surf-go env vars, runs in an owned tab gated by wait.ready typed states, verifies explicit browser-state/DOM probes and extract-backed link rows, supports bounded same-origin --depth exploration, and reports graded user-flow coverage from verified probes. Empty output, non-JSON output, refused readiness states, and target URLs without a matching browser-state probe fail closed as unverified coverage."
+      "notes": "External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; targets.web. Optional a11y snapshot needs loopback CDP. Graded user-flow probes only; process exit alone cannot verify a page. Use an owned tab. Detection checks nicobailon/surf-cli mechanisms, not just version. Probe --help-full first, --version only if needed. Resolve TEST_CAPABILITIES_SURF_BIN, PATH, then ~/.local/bin/surf. Retired surf-go variables refuse. Check doctor --json for Surf, then inspect URL-bound probe evidence from an authorized run."
     },
     {
       "id": "agent:terminal-fuzzer",
@@ -91,11 +99,16 @@
       "support_state": "experimental",
       "verification_state": "verified",
       "evidence": {
-        "tests": ["tests/orchestrator_fail_closed_contract.test.mjs"],
+        "tests": [
+          "tests/orchestrator_fail_closed_contract.test.mjs",
+          "tests/bombadil_runtime_contract.test.mjs",
+          "tests/bombadil_modern_contract.test.mjs"
+        ],
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Trusted external Bombadil (exact --version; no fallback retry), isolated terminal.command or targets.cli and durable receipts. 0.5.0: terminal test -- <command>. Attempt evidence only; no browser trace inference. 0.8.1: terminal test -- <command>. At least 1s exploration. Omit output_path for a private trace. Fresh binary trace decoded with trace --json; exit 0 needs an action after initial state, exit 2 a matching final violation. Bounded terminal input; short-lived commands may see no action. Output alone cannot prove a target property. An applied receipt is not a pass. No coverage denominator; a fuzzer alone cannot verify a run. Experimental mutation. terminal.command wins over literal targets.cli; pass terminal.args separately. No web origin check. Require terminal-specific evidence, not a browser trace. Inspect doctor --config <file> --for test --json for preflight only; it may probe tools."
     },
     {
       "id": "cli-option:heal-proposal-and-verification-output",
@@ -114,7 +127,7 @@
         "docs/project/2026-04-30-recovery-backed-repair-readiness.md"
       ],
       "activation_requirements": [],
-      "notes": "Writes dry-run-only JSON healing proposal and in-memory verification artifacts for review or future replay-ledger artifact follow-through, and requires an externally-owned checkpoint ref before apply-mode healing mutates files. Apply mode also exports the run's mutation receipts with --receipt-output and accepts --supersede-receipt to proceed past an in-doubt receipt an operator has inspected; the per-receipt files under receipts.dir are written either way and are what the interlock reads. It does not create checkpoints, emit Replay Fabric milestones, or execute rollback."
+      "notes": "Writes dry-run-only JSON healing proposal and in-memory verification artifacts for review or future replay-ledger artifact follow-through, and requires an externally-owned checkpoint ref before apply-mode healing mutates files. Apply mode can export mutation receipts with --receipt-output. Never use --supersede-receipt for automatic recovery. Stop for independent operator inspection of post-state; the per-receipt files under receipts.dir are written either way and are what the interlock reads. It does not create checkpoints, emit Replay Fabric milestones, or execute rollback."
     },
     {
       "id": "cli:capabilities",
@@ -128,7 +141,8 @@
         "commands": ["npm test", "npm run consumer:smoke", "test-capabilities capabilities --json"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Installed package and Node only. Static support only. No configuration, runtime or target checks. Neither proof nor permission. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. See <command> --help for syntax."
     },
     {
       "id": "cli:demo",
@@ -146,7 +160,8 @@
         "commands": ["npm test", "npm run consumer:smoke", "test-capabilities demo --json"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Node and the packaged fixture. Only the bundled CLI smoke, not your target. Inspect demo --json observations for the fixture subject."
     },
     {
       "id": "cli:doctor",
@@ -157,6 +172,8 @@
       "verification_state": "verified",
       "evidence": {
         "tests": [
+          "tests/doctor_test_contract.test.mjs",
+          "scripts/check-consumer-discovery.mjs",
           "tests/cli_fail_closed_contract.test.mjs",
           "tests/operation_kernel_contract.test.mjs",
           "scripts/consumer_contract_smoke.mjs"
@@ -164,7 +181,8 @@
         "commands": ["npm test", "npm run consumer:smoke"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe. Preflight only; missing optional tools may only warn. No target execution or permission. Inspect individual checks and the effective receipt store before selecting a sensor."
     },
     {
       "id": "cli:explain",
@@ -187,7 +205,8 @@
         "src/core/determination.ts",
         "bin/test-capabilities"
       ],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "test --capture --json stdout file and both independent stderr pins, or --last --json in the same project after test --retain-last --json. Historical observation only, not authenticity, current state or permission. Stop on missing or mismatched evidence. Operator resolves unknown effects; never retry."
     },
     {
       "id": "cli:heal",
@@ -205,7 +224,8 @@
         "commands": ["npm test", "npm run capability:drill -- --surf-mode shim --skip-build"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Test files; apply needs an external --checkpoint-ref. Dry run may export artifacts. Heuristic selector repairs are not proof that tests pass. Running without --dry-run selects apply. Require independent authorization, reviewed proposals and durable receipts. Stop on unknown state; never retry or supersede. Inspect heal --dry-run proposals before any authorized apply."
     },
     {
       "id": "cli:init",
@@ -216,7 +236,8 @@
       "verification_state": "verified",
       "evidence": {},
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Writable output unless --print; overwrites require --force. A template does not validate or run a target. Preview with init --print and inspect the CLI target."
     },
     {
       "id": "cli:inspect",
@@ -230,7 +251,8 @@
         "commands": ["npm test", "npm run consumer:smoke", "test-capabilities inspect . --json"]
       },
       "attach_points": ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Linux with /proc; . or a safe relative subdirectory without links. Hints only. No configuration checks, project execution, target proof or permission. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. Compare inspect . --json with capabilities --json before selecting a trusted target."
     },
     {
       "id": "cli:plan",
@@ -248,7 +270,8 @@
         "src/core/operations/doctor-test.ts",
         "src/core/inspect.ts"
       ],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Choose a trusted --config file OR a directory under . as for inspect. No permission, execution or target proof. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. Resolve stop reasons. Verify scope and get separate authorization before any test."
     },
     {
       "id": "cli:predict",
@@ -262,7 +285,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
       "id": "cli:quantum",
@@ -282,7 +306,7 @@
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
       "activation_requirements": [],
-      "notes": "Parked (operator decision D1, 2026-09-07): the route stays registered and its simulator tests pass, but it contacts no target and produces no target evidence. It must never write a Finding or Observation and never influences TestResult.passed or the run determination; dist/quantum/** is excluded from the coverage floor. It is not a testing capability in the sense of the capability contract."
+      "notes": "--target URL as simulation input; positive integer --branches. Parked: no target contact, target evidence or verdict input. Parked (operator decision D1, 2026-09-07): the route stays registered and its simulator tests pass, but it contacts no target and produces no target evidence. It must never write a Finding or Observation and never influences TestResult.passed or the run determination; dist/quantum/** is excluded from the coverage floor. It is not a testing capability in the sense of the capability contract. Choose a supported sensor for actual testing."
     },
     {
       "id": "cli:replacement-validation",
@@ -293,7 +317,8 @@
       "verification_state": "verified",
       "evidence": {},
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "plan --request <file> (replacement-validation-request.v1). A plan only; no selected command runs. Inspect the selected commands and non-authorizations."
     },
     {
       "id": "cli:report",
@@ -307,7 +332,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
       "id": "cli:surf",
@@ -325,7 +351,8 @@
         "commands": ["npm test", "npm run capability:drill -- --surf-mode shim --skip-build"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Select one supported action. Group only; see each action for effects and flags. See surf --help."
     },
     {
       "id": "cli:test",
@@ -344,7 +371,8 @@
         "commands": ["npm test", "npm run capability:drill -- --surf-mode shim --skip-build"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Valid config with enabled sensors, their targets and authority for each effect. Check the determination, subject and observed evidence, not just exit or receipts. A URL override replaces only targets.web and requires enabled surf or bombadil or effective quantum simulation. Other targets replace targets.cli. --quick disables quantum and prediction, not mutations. Do not combine overrides with --expect-plan. Inspect doctor --config <file> --for test --json for preflight only; it may probe tools."
     },
     {
       "id": "cli:visualize",
@@ -358,7 +386,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
       "id": "kernel:mutation-ledger",
@@ -488,7 +517,7 @@
       },
       "attach_points": ["src/index.ts"],
       "activation_requirements": [],
-      "notes": "The browser surface at 0.4.0: an owned scope over unowned state. SurfSession opens one tab, gates it once with wait.ready, runs declared steps through the run's mutation ledger, runs registered read-only observers after the steps and closes the tab in finally. The effect class of every step comes from the surf adapter's static command map, not from the caller; the browser lifecycle verbs belong to the session; a step that names a tab this run did not create, or runs before open(), is refused with owned_tab_required. Page-side script carries no class: evaluate(code, {effect, reason}) refuses an undeclared script and checks a read_only claim against a static denylist before any process exists. plan, apply and explainUnreachable are declared seams that refuse with unsupported_surf_action in this build. Live-verified through surf explore against Chromium (Agent) on docs.python.org and github.com/login."
+      "notes": "The browser surface in this checkout: an owned scope over unowned state. SurfSession opens one tab, gates it once with wait.ready, runs declared steps through the run's mutation ledger, runs registered read-only observers after the steps and closes the tab in finally. The effect class of every step comes from the surf adapter's static command map, not from the caller; the browser lifecycle verbs belong to the session; a step that names a tab this run did not create, or runs before open(), is refused with owned_tab_required. Page-side script carries no class: evaluate(code, {effect, reason}) refuses an undeclared script and checks a read_only claim against a static denylist before any process exists. plan reads a form, apply returns a restricted runner after readiness, and explainUnreachable diagnoses selector reachability. Neither a plan nor an applied receipt proves a postcondition."
     },
     {
       "id": "library:TestFileHealer",
@@ -528,7 +557,7 @@
       },
       "attach_points": ["src/core/orchestrator.ts", "docs/api/types.md"],
       "activation_requirements": [],
-      "notes": "Supported orchestrator agents emit observation.v1 diagnostic events for Surf coverage, Bombadil property exploration, and CLI smoke execution. When correlation is enabled, orchestrator runs can also include component-level semantic synthesis, suite-level observation correlation, deterministic calibrated root_cause observations for at least two independent same-component failed-or-errored observed current-run evidence units from at least two sensors that agree on the same failure class, and non-authoritative propagation observations when dependent components both have high-calibration root_causes and a bounded propagation link appears across default or operator-configured topology edges (e.g., api timeout paired with web runtime failure). Propagation observations carry low calibration by design, declare non-authoritative heuristic status in their evidence, and never make prediction or causality-overclaim language. The root-cause corpus dogfoods CLI, API contract/runtime/auth-boundary/network-connectivity/resource-exhaustion/configuration, Surf, selector/DOM, Bombadil/property ambiguity, same-component mixed-class suppression, linked finding/current-run evidence disagreement suppression, simultaneous component-scoped diagnoses, three-sensor agreement calibration, multi-component (Bombadil+CLI, Surf+CLI+API) fixtures, cli-to-api/cli-to-web/custom-topology propagation cases, and propagation synthesis guardrails including auth-boundary, network-connectivity, resource-exhaustion, and configuration-error no-propagation with machine-readable root-cause and propagation coverage floors. The runtime diagnostic corpus adds a narrow real cli-tester subprocess proof lane for single-sensor suppression, two-sensor command_resolution, two-sensor timeout_or_latency, same-component mixed-class suppression, correlation-disabled suppression, unique observation IDs, and no prediction/causal/repair-order wording. The public library exports the bounded root-cause vocabulary as RootCauseFailureClass plus ROOT_CAUSE_FAILURE_CLASSES, root_cause observations expose structured semantics.failureClass, propagation observations expose structured semantics.propagationLink, and the packed-consumer smoke proves calibrated root_cause and low-calibration non-authoritative propagation observations survive through the distributed library API. Observations explain sensor facts; findings and coverage remain pass/fail authority."
+      "notes": "Supported orchestrator agents emit observation.v1 diagnostic events for Surf coverage, Bombadil property exploration, and CLI smoke execution. When correlation is enabled, orchestrator runs can also include component-level semantic synthesis, suite-level observation correlation, deterministic calibrated root_cause observations for at least two independent same-component failed-or-errored observed current-run evidence units from at least two sensors that agree on the same failure class, and non-authoritative propagation observations when dependent components both have high-calibration root_causes and a bounded propagation link appears across default or operator-configured topology edges (e.g., api timeout paired with web runtime failure). Propagation observations carry low calibration by design, declare non-authoritative heuristic status in their evidence, and never make prediction or causality-overclaim language. The root-cause corpus dogfoods CLI, API contract/runtime/auth-boundary/network-connectivity/resource-exhaustion/configuration, Surf, selector/DOM, Bombadil/property ambiguity, same-component mixed-class suppression, linked finding/current-run evidence disagreement suppression, simultaneous component-scoped diagnoses, three-sensor agreement calibration, multi-component (Bombadil+CLI, Surf+CLI+API) fixtures, cli-to-api/cli-to-web/custom-topology propagation cases, and propagation synthesis guardrails including auth-boundary, network-connectivity, resource-exhaustion, and configuration-error no-propagation with machine-readable root-cause and propagation coverage floors. The runtime diagnostic corpus adds a narrow real cli-tester subprocess proof lane for single-sensor suppression, two-sensor command_resolution, two-sensor timeout_or_latency, same-component mixed-class suppression, correlation-disabled suppression, unique observation IDs, and no prediction/causal/repair-order wording. The public library exports the bounded root-cause vocabulary as RootCauseFailureClass plus ROOT_CAUSE_FAILURE_CLASSES, root_cause observations expose structured semantics.failureClass, propagation observations expose structured semantics.propagationLink, and the packed-consumer smoke proves calibrated root_cause and low-calibration non-authoritative propagation observations survive through the distributed library API. Observations explain sensor facts. Read summary.determination with classified outcomes, coverage and unresolved effects, not findings or exit status alone."
     },
     {
       "id": "surf-action:apply",
@@ -547,7 +576,7 @@
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
       "activation_requirements": [],
-      "notes": "Carries out a plan on a capability-restricted runner whose addressable set is the plan's own fields plus, in submit mode only, the one identified submit control; there is no click/press/key path that takes a free selector. Default fill mutates even without submit and needs an allowlisted origin. Submit is not wired to any agent, hook or retry path in this repo and is reachable through the library like every operation; the controls are mutation.allowOrigins in operator config and the runner's construction, not this sentence. One mutation receipt per attempt, written before the click, and a submit-mode receipt for a plan id refuses every later submit of it."
+      "notes": "External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; --plan, mutation.allowOrigins even for fills, receipts; frame plans need CDP. Submit needs --submit and --confirm-plan. Filling mutates even without submit. A click receipt alone cannot establish the post-condition. Carries out a plan on a capability-restricted runner whose addressable set is the plan's own fields plus, in submit mode only, the one identified submit control; there is no click/press/key path that takes a free selector. Default fill mutates even without submit and needs an allowlisted origin. Submit is not wired to any agent, hook or retry path in this repo and is reachable through the library like every operation; the controls are mutation.allowOrigins in operator config and the runner's construction, not this sentence. One mutation receipt per attempt, written before the click, and a submit-mode receipt for a plan id refuses every later submit of it. Inspect plan, origins and post-condition. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically."
     },
     {
       "id": "surf-action:assert",
@@ -561,7 +590,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
       "id": "surf-action:compare",
@@ -575,7 +605,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
       "id": "surf-action:explore",
@@ -593,7 +624,8 @@
         "commands": ["npm run capability:drill -- --surf-mode shim --skip-build"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; --url. Optional a11y snapshot needs loopback CDP. Graded user-flow probes only; process exit alone cannot verify a page. Check doctor --json for Surf, then inspect URL-bound probe evidence from an authorized run."
     },
     {
       "id": "surf-action:flow",
@@ -603,11 +635,16 @@
       "support_state": "supported",
       "verification_state": "verified",
       "evidence": {
-        "tests": ["tests/operation_kernel_contract.test.mjs"],
+        "tests": [
+          "tests/operation_kernel_contract.test.mjs",
+          "tests/surf_flow_contract.test.mjs",
+          "tests/surf_flow_submit_contract.test.mjs"
+        ],
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host, loopback CDP and --file. Acts need mutation.allowOrigins and receipts; submits need --submit and --confirm-flow. Can act before stopping at a submit. Inspect step outcomes and expected post-conditions. Inspect steps and origins before execution. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically."
     },
     {
       "id": "surf-action:plan",
@@ -626,7 +663,7 @@
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
       "activation_requirements": [],
-      "notes": "Reads a form in an owned tab and writes a reviewable plan artifact 0600: every field's resolved selector and intended value, the one control that may be clicked (or an explicit ambiguous/none), the form-level buttons that never may, a page fingerprint and an RFC 8785 approval token over the plan's content. Read-only: nothing is typed and nothing is clicked, and a field that resolves to a button is refused with value_via_button_refused before any artifact exists."
+      "notes": "External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; --url, --field and --out (private plan file); --frame needs CDP. Reads the form and writes a plan; neither fill nor submit nor permission. Reads a form in an owned tab and writes a reviewable plan artifact 0600: every field's resolved selector and intended value, the one control that may be clicked (or an explicit ambiguous/none), the form-level buttons that never may, a page fingerprint and an RFC 8785 approval token over the plan's content. Read-only: nothing is typed and nothing is clicked, and a field that resolves to a button is refused with value_via_button_refused before any artifact exists. Inspect fields, origins, fingerprint and submit control before deciding on apply."
     },
     {
       "id": "surf-action:replay",
@@ -640,7 +677,8 @@
         "commands": ["npm test"]
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
-      "activation_requirements": []
+      "activation_requirements": [],
+      "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
       "id": "tool:bombadil-binary",

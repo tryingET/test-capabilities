@@ -1,5 +1,5 @@
 ---
-summary: "Browser surface reference at 0.4.0: the kernel Session interface and its surf implementation (owned tab, readiness gate, declared steps, read-only observers), the static surf command effect map, the js denylist, the seams the submit gate and the frame diagnosis fill, and the supported `surf explore` CLI path."
+summary: "Browser surface reference for local main: the kernel Session interface and its surf implementation (owned tab, readiness gate, declared steps, read-only observers), the static surf command effect map, the js denylist, the seams the submit gate and the frame diagnosis fill, and the supported `surf explore` CLI path."
 read_when:
   - "You are driving a browser from this framework and need the Session contract, the effect map or the js denylist"
   - "You are looking for SurfClient and need to know what replaced it and why"
@@ -9,13 +9,13 @@ type: "reference"
 
 # Browser surface (surf-cli)
 
-> Browser automation via surf-cli, behind one owned scope.
+> Checkout reference, not a feature inventory of published npm 0.4.0. See the [README](../../README.md) for the packed setup and isolated browser requirements.
 
-**Status at 0.4.0.** `SurfClient` and `SurfFlowBuilder` are no longer exported from the package root and the internal `src/integrations/surf-client.ts` is deleted (operator decision D2; architecture adjudication claim 36). The class carried ambient browser authority into every consumer - anything holding it could click anything on any page - and its `parseSnapshot`/flow helpers were never live-verified. The public browser surface is now the kernel `Session` interface (`src/core/browser-session.ts`) with the surf implementation `SurfSession` (`src/core/surf-session.ts`), both exported from the package root. The last version of the deleted class is commit `30b0cbb`; nothing in this document describes it.
+**Status at 0.4.0 (checkout migration history).** `SurfClient` and `SurfFlowBuilder` are no longer exported from the package root and the internal `src/integrations/surf-client.ts` is deleted (operator decision D2; architecture adjudication claim 36). The class carried ambient browser authority into every consumer - anything holding it could click anything on any page - and its `parseSnapshot`/flow helpers were never live-verified. The public browser surface is now the kernel `Session` interface (`src/core/browser-session.ts`) with the surf implementation `SurfSession` (`src/core/surf-session.ts`), both exported from the package root. The last version of the deleted class is commit `30b0cbb`; nothing in this document describes it.
 
-The runtime is the upstream nicobailon/surf-cli CLI (`surf`, v2.20.0 or later; v2.18.0 needed the `feat/site-independent-mechanisms` branch for readiness, `extract` and `frame.diagnose`). Resolution uses `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, and the retired `surf-go` fork env vars fail closed. Only commands with explicit adapter mappings (checked against `surf <command> --help`) are routed with verified flags; unmapped verbs and unverified flags fail closed. A non-zero exit raises a `SurfCommandError` carrying the surf error `code` (from the `--json` error object or the `[code]` suffix), `message` and `details`; a JSON-bearing command whose output is warning-prefixed is parsed by extracting the JSON payload, and non-JSON where structured data is required fails clearly instead of being accepted and silently ignored.
+The runtime is the upstream nicobailon/surf-cli CLI (`surf`, recommend v2.20.0 or later; v2.18.0 needed the `feat/site-independent-mechanisms` branch for readiness, `extract` and `frame.diagnose`). Resolution uses `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, and the retired `surf-go` fork env vars fail closed. Only commands with explicit adapter mappings (checked against `surf <command> --help`) are routed with verified flags; unmapped verbs and unverified flags fail closed. A non-zero exit raises a `SurfCommandError` carrying the surf error `code` (from the `--json` error object or the `[code]` suffix), `message` and `details`; a JSON-bearing command whose output is warning-prefixed is parsed by extracting the JSON payload, and non-JSON where structured data is required fails clearly instead of being accepted and silently ignored.
 
-The supported CLI path is `test-capabilities surf explore`, including bounded `--depth 1..3` same-origin exploration with graded probe coverage. Explore is itself a step list over a `Session`, so the CLI and a library consumer are governed by the same rules.
+Probe `--help-full` first and `--version` only when needed. Mechanisms, not a version floor, decide compatibility. The page observation path is `test-capabilities surf explore`, including bounded `--depth 1..3` same-origin exploration with graded probe coverage. Explore is itself a step list over a `Session`, so the CLI and a library consumer are governed by the same rules.
 
 ---
 
@@ -29,7 +29,8 @@ const context = createRunContext({
   effect: SESSION_LIFECYCLE_EFFECT,
 });
 
-const session = new SurfSession({ context, url: 'https://example.com/' });
+// Only in an authorized isolated fixture environment.
+const session = new SurfSession({ context, url: 'http://127.0.0.1:4173/' });
 try {
   const { tab } = await session.open();          // tab.new; the run now owns tab.id
   const { readiness } = await session.gate();    // wait.ready; a page that never settles is refused
@@ -55,11 +56,10 @@ A session is an owned scope over unowned state: one tab this run created, gated 
 | `runObservers()` | run them in registration order; an optional failure is `unavailable`, a required one fails the run |
 | `observations()` / `notes()` | what the observers reported, and lifecycle notes (a tab that would not close) |
 | `close()` | observer teardown in reverse order, then `tab.close`; idempotent, and never throws |
-
-A session is one tab, opened once and closed once: a second `open()`, a step or a diagnosis on a session that is already closed, and an observer registered after `close()` are refused with `unsupported_surf_action` naming what was asked for.
-
 | `explainUnreachable(selector, { frameHint?, failure? })` | why an element could not be reached: one read-only `frame.diagnose` in the owned tab, cached per page visit, answered as a determination. It never throws for a diagnosis that failed |
-| `plan()` / `apply()` | the submit gate's two seams (slice S7); see "Forms" below |
+| `plan()` / `apply()` | read form / return a restricted runner, respectively, after readiness; see Forms below |
+
+A session opens one tab once. A second open or a step, diagnosis or observer registration after close is `unsupported_surf_action`.
 
 ### Owned tabs only
 
@@ -109,13 +109,13 @@ The list is a fence, not a proof: it does not parse JavaScript and it will refus
 - A read-only step may be attempted up to three times; the default is one. `surf explore`'s links probe declares two and passes `--retry 1` upstream, so the retry budget is the framework's, appears in the ledger's attempt log and is revocable. An upstream `attempts` the run did not ask for leaves the probe unverified.
 - **Revocation.** A read-only attempt whose own evidence shows the target moved forfeits the rest of its budget and fails with `read_only_violation_observed`. In explore, the signal is a probe answering from a URL outside the set the page was gated on. Observation cannot prevent the first attempt; it prevents the repeat, and the repeat is the failure this rule exists for.
 - A mutating step is attempted exactly once. `maxAttempts`/`retryOn` on one is `mutation_retry_refused`.
-- A step whose process reported nothing - a budget kill, a signal, a tab that navigated away mid-command - is `unknown`, never `failed`. The receipt records it and refuses the next run for that key until an operator passes `--supersede-receipt <id>`. The key is derived from the page, not from the tab id, so the interlock survives a rerun that gets a different tab.
+- A step whose process reported nothing - a budget kill, a signal, a tab that navigated away mid-command - is `unknown`, never `failed`. The receipt records it and refuses the next run for that key while in doubt. Preserve the lock and stop for independent operator inspection. Never submit twice. The key is derived from the page, not from the tab id, so the interlock survives a rerun that gets a different tab.
 
 ---
 
 ## Readiness, extraction and frame diagnosis
 
-These need the surf-cli branch mechanisms; `test-capabilities doctor` reports whether the resolved build has them, and a session refuses to open without them.
+These need the `wait.ready` and `extract` mechanisms; `test-capabilities doctor` reports whether the resolved build has them, and a session refuses to open without them.
 
 ```typescript
 const { readiness } = await session.gate({ timeoutMs: 20000 });
@@ -164,13 +164,14 @@ reachability, the CDP frame tree - become typed per-frame tags:
 Every rule reads a structural field. surf's warnings are quoted verbatim as evidence and are
 never parsed for a decision. The gate over that evidence is one closed determination:
 `excluded` (no candidate frame at all), `confirmed` (the `frameHint` resolves to exactly one
-candidate whose content script answers), `suspected` (candidates exist and nothing links the
+candidate whose content script answers, or a no-hint positive probe confirms it), `suspected` (candidates exist and nothing links the
 failing selector to any of them), `undetermined` (the inventory disagrees with itself, the page
 moved between the failure and the diagnosis, or the hint resolves to zero, several, or an
 unreachable frame) and `unavailable` (no diagnosis). **The presence of a frame is never
 evidence that this selector targeted it**: most real pages carry an embed, a consent frame or an
-ad, so `confirmed` needs the author's hint and everything short of exclusion is reported as a
-coverage gap of the sensor rather than as an established cause.
+ad. Without a hint, `surf explore --ready-selector CSS --frame-probe` can confirm a single
+hit only if every candidate answered. It switches frames in the owned tab, then restores the
+main frame. No hit is not exclusion. A non-excluded frame is a sensor coverage gap.
 
 The raw inventory is written to `<receipts.dir>/<runId>/frame-diagnosis-*.json` at mode 0600;
 the typed field keeps at most ten candidates with `src` abbreviated to 160 characters. The
@@ -197,8 +198,13 @@ The gate itself is not in the runner. `mutation.allowOrigins` (operator config) 
 
 ---
 
-## What is not here
+## File flow and boundaries
 
-- The in-frame positive probe: `frame.switch` into a candidate, read the selector there, switch back. It is the only thing that could confirm a frame boundary without the author's hint, and it changes extension state for the tab, so it is deferred and designed with mutation safety (frame-root-cause packet, open question 5). Until then `confirmed` requires `--frame-hint`.
+[`surf flow --file FILE`](cli.md#test-capabilities-surf-flow) is the framework's own validated
+workflow over bound loopback CDP. Not a preview: it can act before a submit stop. Acts need
+approved origins and durable receipts. Submission needs `--submit` and `--confirm-flow`
+with the matching content token. Require the observed postcondition; stop on uncertainty.
+Only the flow step `assert` is supported, not standalone `surf assert`, `compare` or `replay`.
+
 - Screenshots, semantic locators, device emulation, network reads, console and cookie reads are mapped in the adapter (`translateSurfArgs`) and reachable through `step()` only where the mapping carries `--tab-id`; the rest are refused under the owned-tab rule rather than run untargeted. `type`, `select` and `click` carry it since slice S7, which is what lets the submit gate act in the tab the run created.
-- surf's file-driven workflows and the AI query passthroughs (`chatgpt` and friends) are a library-level passthrough to surf's own commands, not a core-owned, schema-validated contract in this repo. They use the operator's browser logins, no test path drives them, and no session verb exposes them.
+- Unrelated upstream surf workflows and AI query passthroughs (`chatgpt` and friends) are a library-level passthrough to surf's own commands, not a core-owned, schema-validated contract in this repo. They use the operator's browser logins, no test path drives them, and no session verb exposes them.

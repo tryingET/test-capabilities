@@ -11,7 +11,8 @@ export interface Guidance {
   nextCheck: string;
 }
 
-const surf = "External surf-cli (2.20.0+, wait.ready and extract), browser and extension";
+const surf =
+  "External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host";
 const bombadil = "Trusted external Bombadil (exact --version; no fallback retry)";
 const preflight =
   "Inspect doctor --config <file> --for test --json for preflight only; it may probe tools.";
@@ -106,7 +107,7 @@ const sensorNotes: Record<Agent, Guidance> = {
   },
   "terminal-fuzzer": {
     prerequisites: `${bombadil}, isolated terminal.command or targets.cli and durable receipts.`,
-    evidenceLimit: `Bounded terminal input; output alone cannot prove a target property. ${fuzzerLimit}`,
+    evidenceLimit: `Bounded terminal input; short-lived commands may see no action. Output alone cannot prove a target property. ${fuzzerLimit}`,
     nextCheck: preflight,
   },
   "api-fuzzer": {

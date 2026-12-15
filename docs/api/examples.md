@@ -8,6 +8,8 @@ type: "reference"
 
 # Examples
 
+Checkout reference, not published npm 0.4.0. Start with the [README](../../README.md). These are separate examples, not a script: run only approved operations on isolated fixtures after exact preflight. Stop on uncertainty. Quantum and prediction are parked, not target tests.
+
 > Runtime-accurate examples for the current supported surface.
 
 ---
@@ -40,13 +42,11 @@ console.log(demo.operationId, demo.summary.health);
 const output = await executeCliOperation(
   { command: 'test' },
   {
-    config: './test-capabilities.yaml',
-    target: 'node',
-    quick: true,
+    config: 'cli.yaml', // reviewed CLI-only example from the README
   },
 );
 
-console.log(output.operationId, output.summary.health);
+console.log(output.operationId, output.summary.determination);
 ```
 
 ---
@@ -122,6 +122,8 @@ console.log(result.passed, result.coverage);
 
 ## Example 5: Bombadil-backed web exploration
 
+Mutating alternatives, not retries. Require separate authorization and durable receipts. See [exact versions and limits](config.md#agents).
+
 ```yaml
 version: '2.0'
 name: 'Bombadil Web Exploration'
@@ -171,7 +173,7 @@ TEST_CAPABILITIES_BOMBADIL_REPO=/path/to/bombadil-source \
 If you are running inside this repo checkout, the orchestrator can use a built Bombadil-compatible source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO` before falling back to repo-local `external/bombadil` and then `bombadil` on `PATH`.
 A source checkout only overrides the vendored fallback after it has a built binary; upstream Bombadil 0.5 no longer needs `esbuild`, though source builds may still expect `trunk` or the project Nix shell.
 
-To replay an existing Bombadil 0.5 trace instead of random exploration, set:
+Legacy 0.5.0 replay shape only, not a recovery path or fresh evidence:
 
 ```yaml
 agents:
@@ -199,9 +201,10 @@ This serves `examples/bombadil-rich/site/` on a temporary local port, requires d
 
 ---
 
-## Example 5: surf exploration
+## Example 5b: surf exploration
 
 ```bash
+# Syntax fixture only; use the approved loopback example from the README.
 test-capabilities surf explore --url https://example.com
 ```
 
@@ -288,7 +291,7 @@ Use this to verify the packed artifact still exposes a working consumer contract
 ## Example 10: repo-local capability drill
 
 ```bash
-npm run capability:drill
+npm run capability:drill -- --surf-mode shim
 ```
 
 This repo-local harness exercises the currently shipped capabilities against deterministic local fixtures.
@@ -298,7 +301,7 @@ By default it uses the real surf CLI when `surf doctor --browser chromium` is OK
 # Force the deterministic surf shim
 bash ./scripts/capability-drill.sh --surf-mode shim
 
-# Require a real Surf runtime
+# Separate authorization and isolated browser required for real mode
 bash ./scripts/capability-drill.sh --surf-mode real
 
 # Emit machine-readable JSON for CI / agent consumers

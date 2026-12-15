@@ -33,7 +33,7 @@ Commands:
   surf [options] <action>                    [supported] Browser actions in an owned tab; see surf --help
   predict [options]                          [unsupported compatibility] Prediction is not implemented
   quantum [options]                          [parked] Local simulation only; no target evidence
-  heal [options]                             [supported] Propose selector repairs or apply with a checkpoint
+  heal [options]                             [supported] Propose selector repairs with --dry-run; running without --dry-run selects apply
   replacement-validation [options] <action>  [supported] Plan dependency replacement validation from an explicit dep-surgeon request
   visualize [options]                        [unsupported compatibility] Visualization is not implemented
   report [options]                           [unsupported compatibility] Report generation is not implemented
@@ -255,8 +255,9 @@ Options:
                                frames
   --frame-hint <kind=value>    [explore] surf explore: 'urlPrefix=<prefix>' or
                                'selector=<css>' asserting which frame the
-                               --ready-selector target lives in; the only way
-                               to confirm a frame boundary
+                               --ready-selector target lives in; a unique
+                               reachable match confirms a boundary
+                               (alternative: --frame-probe)
   --frame-probe                [explore] surf explore: with --ready-selector
                                and no --frame-hint, look for the selector
                                inside each top-level candidate frame
@@ -323,22 +324,22 @@ Options:
 Actions (flag labels name applicable actions):
   explore [supported]
   Effect: read_only/browser_session - opens a tab it owns, reads the page and closes the tab; no step changes the target
-  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension; --url. Optional a11y snapshot needs loopback CDP.
+  Needs: External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; --url. Optional a11y snapshot needs loopback CDP.
   Limit: Graded user-flow probes only; process exit alone cannot verify a page.
   Next: Check doctor --json for Surf, then inspect URL-bound probe evidence from an authorized run.
   plan [supported]
   Effect: read_only/browser_session - opens a tab it owns, reads the form's fields and buttons, and closes the tab
-  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension; --url, --field and --out (private plan file); --frame needs CDP.
+  Needs: External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; --url, --field and --out (private plan file); --frame needs CDP.
   Limit: Reads the form and writes a plan; neither fill nor submit nor permission.
   Next: Inspect fields, origins, fingerprint and submit control before deciding on apply.
   apply [supported]
   Effect: mutating/target - Fills even without --submit; may click with approval.
-  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension; --plan, mutation.allowOrigins even for fills, receipts; frame plans need CDP. Submit needs --submit and --confirm-plan.
+  Needs: External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host; --plan, mutation.allowOrigins even for fills, receipts; frame plans need CDP. Submit needs --submit and --confirm-plan.
   Limit: Filling mutates even without submit. A click receipt alone cannot establish the post-condition.
   Next: Inspect plan, origins and post-condition. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
   flow [supported]
   Effect: mutating/target - runs a flow's steps in a tab it owns: reads, and acts through receipted steps checked on their element before input
-  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension, loopback CDP and --file. Acts need mutation.allowOrigins and receipts; submits need --submit and --confirm-flow.
+  Needs: External surf-cli (recommend 2.20.0+; require wait.ready and extract), isolated browser, extension and native host, loopback CDP and --file. Acts need mutation.allowOrigins and receipts; submits need --submit and --confirm-flow.
   Limit: Can act before stopping at a submit. Inspect step outcomes and expected post-conditions.
   Next: Inspect steps and origins before execution. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
   assert [unsupported compatibility]
@@ -371,12 +372,14 @@ Options:
 ```text
 Usage: test-capabilities heal [options]
 
-[supported] Propose selector repairs or apply with a checkpoint
+[supported] Propose selector repairs with --dry-run; running without --dry-run
+selects apply
 
 Options:
   -d, --dir <path>                  [supported] Tests directory (default:
                                     "./tests")
-  --dry-run                         [supported] Show what would be fixed
+  --dry-run                         [supported] Check proposals in memory; no
+                                    test files changed or tests run
   --proposal-output <file>          [supported] Write a dry-run healing
                                     proposal artifact as JSON for review or
                                     replay-ledger follow-through

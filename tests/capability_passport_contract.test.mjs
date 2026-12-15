@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { runtimeEnv } from "./helpers/runtime-dist.mjs";
+import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 function loadPassport() {
   return JSON.parse(
@@ -112,4 +112,26 @@ test("capability passport generator stays in sync with the checked-in projection
   );
   assert.equal(generated.stdout, checkedIn);
   assert.deepEqual(JSON.parse(generated.stdout), loadPassport());
+});
+
+test("passport gives the same limits and next checks as static discovery", async () => {
+  const { discoverCapabilities } = await importRuntimeModule("index.js");
+  const { routes, sensors } = discoverCapabilities();
+  const passport = loadPassport();
+  const row = (id) => passport.capabilities.find((entry) => entry.id === id);
+  for (const { command, action, name, support, evidenceLimit, nextCheck, dialects } of [
+    ...routes,
+    ...sensors,
+  ]) {
+    const id = name ? `agent:${name}` : action ? `surf-action:${action}` : `cli:${command}`;
+    assert.equal(row(id).support_state, support, id);
+    for (const limit of [evidenceLimit, nextCheck, ...Object.values(dialects ?? {})]) {
+      assert.ok(row(id).notes?.includes(limit), `${id} must state: ${limit}`);
+    }
+  }
+  assert.match(passport.projection_note, /checkout only/i);
+  assert.match(row("protocol:observation-v1").notes, /summary\.determination/);
+  assert.match(row("library:Session").notes, /restricted runner/);
+  assert.doesNotMatch(row("library:Session").notes, /unsupported_surf_action/);
+  assert.match(row("cli:heal").notes, /without --dry-run/i);
 });

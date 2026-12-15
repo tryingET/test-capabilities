@@ -86,6 +86,8 @@ const commandEvidence = {
   },
   doctor: {
     tests: [
+      "tests/doctor_test_contract.test.mjs",
+      "scripts/check-consumer-discovery.mjs",
       "tests/cli_fail_closed_contract.test.mjs",
       "tests/operation_kernel_contract.test.mjs",
       "scripts/consumer_contract_smoke.mjs",
@@ -159,7 +161,14 @@ const actionEvidence = {
     commands: ["npm test"],
     docs: ["docs/project/2026-09-07-submit-gate-live-run.md"],
   },
-  flow: { tests: ["tests/operation_kernel_contract.test.mjs"], commands: ["npm test"] },
+  flow: {
+    tests: [
+      "tests/operation_kernel_contract.test.mjs",
+      "tests/surf_flow_contract.test.mjs",
+      "tests/surf_flow_submit_contract.test.mjs",
+    ],
+    commands: ["npm test"],
+  },
   assert: { tests: ["tests/operation_kernel_contract.test.mjs"], commands: ["npm test"] },
   compare: { tests: ["tests/operation_kernel_contract.test.mjs"], commands: ["npm test"] },
   replay: { tests: ["tests/operation_kernel_contract.test.mjs"], commands: ["npm test"] },
@@ -172,13 +181,23 @@ const PARKED_PREDICTION_NOTE =
 
 const capabilities = [];
 
-// Routes that stay registered but are not testing capabilities (D1).
-const parkedCommands = {
+// Keep local evidence pointers here, but use the same guidance as packed discovery.
+function guidance(row, detail) {
+  const versions = Object.entries(row.dialects ?? {}).map(
+    ([version, note]) => `${version}: ${note}`,
+  );
+  return [row.prerequisites, ...versions, row.evidenceLimit, detail, row.nextCheck]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const commandNotes = {
   quantum: PARKED_QUANTUM_NOTE,
+  test: "A URL override replaces only targets.web and requires enabled surf or bombadil or effective quantum simulation. Other targets replace targets.cli. --quick disables quantum and prediction, not mutations. Do not combine overrides with --expect-plan.",
+  heal: "Running without --dry-run selects apply. Require independent authorization, reviewed proposals and durable receipts. Stop on unknown state; never retry or supersede.",
 };
 
 for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
-  const parkedNote = parkedCommands[command];
   const route = catalog.routes.find((item) => item.command === command && !item.action);
   capabilities.push(
     capabilityEntry({
@@ -206,7 +225,7 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
             : command === "inspect"
               ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
               : ["src/core/operations.ts", "src/core/capabilities.ts"],
-      ...(parkedNote ? { notes: parkedNote } : {}),
+      notes: guidance(route, commandNotes[command]),
     }),
   );
 }
@@ -230,7 +249,7 @@ capabilities.push(
     ],
     activationRequirements: [],
     notes:
-      "Writes dry-run-only JSON healing proposal and in-memory verification artifacts for review or future replay-ledger artifact follow-through, and requires an externally-owned checkpoint ref before apply-mode healing mutates files. Apply mode also exports the run's mutation receipts with --receipt-output and accepts --supersede-receipt to proceed past an in-doubt receipt an operator has inspected; the per-receipt files under receipts.dir are written either way and are what the interlock reads. It does not create checkpoints, emit Replay Fabric milestones, or execute rollback.",
+      "Writes dry-run-only JSON healing proposal and in-memory verification artifacts for review or future replay-ledger artifact follow-through, and requires an externally-owned checkpoint ref before apply-mode healing mutates files. Apply mode can export mutation receipts with --receipt-output. Never use --supersede-receipt for automatic recovery. Stop for independent operator inspection of post-state; the per-receipt files under receipts.dir are written either way and are what the interlock reads. It does not create checkpoints, emit Replay Fabric milestones, or execute rollback.",
   }),
 );
 
@@ -271,25 +290,55 @@ const SUBMIT_GATE_NOTES = {
 };
 
 for (const [action, status] of Object.entries(capabilityMatrix.cli.surfActions)) {
-  const note = status === "implemented" ? SUBMIT_GATE_NOTES[action] : undefined;
+  const route = catalog.routes.find((item) => item.command === "surf" && item.action === action);
   capabilities.push(
     capabilityEntry({
       id: `surf-action:${action}`,
       name: `surf ${action}`,
       surfaceKind: "cli-subcommand",
       presenceState: "present",
-      supportState: status === "implemented" ? "supported" : "unsupported",
+      supportState: route.support,
       verificationState: status === "implemented" ? "verified" : "contract_only",
       evidence: actionEvidence[action],
       attachPoints: ["src/core/operations.ts", "src/core/capabilities.ts"],
-      ...(note ? { notes: note } : {}),
+      notes: guidance(route, SUBMIT_GATE_NOTES[action]),
     }),
   );
 }
 
-for (const { name: agent, implementation: status, support } of catalog.sensors) {
+const agentNotes = {
+  bombadil:
+    "Provider order: TEST_CAPABILITIES_BOMBADIL_BIN, built TEST_CAPABILITIES_BOMBADIL_REPO, checkout-only external/bombadil, then PATH. No bundled runtime. Require a clean exact version reply, exit 0 and empty stderr.",
+  surf: "Use an owned tab. Detection checks nicobailon/surf-cli mechanisms, not just version. Probe --help-full first, --version only if needed. Resolve TEST_CAPABILITIES_SURF_BIN, PATH, then ~/.local/bin/surf. Retired surf-go variables refuse.",
+  "terminal-fuzzer":
+    "Experimental mutation. terminal.command wins over literal targets.cli; pass terminal.args separately. No web origin check. Require terminal-specific evidence, not a browser trace.",
+};
+
+for (const sensor of catalog.sensors) {
+  const { name: agent, implementation: status, support } = sensor;
   const bombadilAgent = agent === "bombadil";
-  const surfAgent = agent === "surf";
+  const tests = ["tests/orchestrator_fail_closed_contract.test.mjs"];
+  const commands = ["npm test"];
+  if (bombadilAgent || agent === "surf") {
+    tests.push(
+      "tests/config_overrides_contract.test.mjs",
+      "tests/cli_fail_closed_contract.test.mjs",
+    );
+  }
+  if (bombadilAgent || agent === "terminal-fuzzer") {
+    tests.push(
+      "tests/bombadil_runtime_contract.test.mjs",
+      "tests/bombadil_modern_contract.test.mjs",
+    );
+  }
+  if (agent === "surf") {
+    tests.push(
+      "tests/capability_drill_contract.test.mjs",
+      "tests/surf_runtime_contract.test.mjs",
+      "scripts/check-consumer-discovery.mjs",
+    );
+    commands.push("npm run capability:drill -- --surf-mode shim", "npm run consumer:smoke");
+  }
   capabilities.push(
     capabilityEntry({
       id: `agent:${agent}`,
@@ -303,64 +352,13 @@ for (const { name: agent, implementation: status, support } of catalog.sensors) 
           : bombadilAgent && bombadilPresent
             ? "present_only"
             : "contract_only",
-      evidence:
-        status === "implemented"
-          ? bombadilAgent
-            ? {
-                files: bombadilPresent ? ["external/bombadil"] : undefined,
-                tests: [
-                  "tests/orchestrator_fail_closed_contract.test.mjs",
-                  "tests/config_overrides_contract.test.mjs",
-                  "tests/cli_fail_closed_contract.test.mjs",
-                  "tests/bombadil_runtime_contract.test.mjs",
-                ],
-                commands: ["npm test"],
-              }
-            : surfAgent
-              ? {
-                  tests: [
-                    "tests/orchestrator_fail_closed_contract.test.mjs",
-                    "tests/config_overrides_contract.test.mjs",
-                    "tests/cli_fail_closed_contract.test.mjs",
-                    "tests/capability_drill_contract.test.mjs",
-                    "tests/surf_runtime_contract.test.mjs",
-                  ],
-                  commands: ["npm test", "npm run capability:drill -- --surf-mode shim"],
-                }
-              : {
-                  tests: ["tests/orchestrator_fail_closed_contract.test.mjs"],
-                  commands: ["npm test"],
-                }
-          : bombadilAgent && bombadilPresent
-            ? {
-                files: ["external/bombadil"],
-                tests: ["tests/orchestrator_fail_closed_contract.test.mjs"],
-                commands: ["npm test"],
-              }
-            : {
-                tests: ["tests/orchestrator_fail_closed_contract.test.mjs"],
-                commands: ["npm test"],
-              },
+      evidence: {
+        files: bombadilAgent && bombadilPresent ? ["external/bombadil"] : undefined,
+        tests,
+        commands,
+      },
       attachPoints: ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
-      activationRequirements:
-        status === "implemented"
-          ? []
-          : bombadilAgent && bombadilPresent
-            ? [
-                "Add a core-owned Bombadil execution path instead of depending on the vendored binary ad hoc.",
-                "Introduce fail-closed input validation plus structured result envelopes for Bombadil-backed runs.",
-                "Add adversarial runtime fixtures, docs, and release checks before promoting the agent to supported.",
-                "Only then flip support_state from parked to supported in the capability passport and runtime matrix.",
-              ]
-            : [],
-      notes:
-        status === "implemented" && bombadilAgent
-          ? "Supported Bombadil runtime resolves TEST_CAPABILITIES_BOMBADIL_BIN first, then a built source checkout referenced by TEST_CAPABILITIES_BOMBADIL_REPO, then repo-local external/bombadil, then bombadil on PATH, and accepts only 0.5.0 or 0.8.1 and exposes browser-test options for headers, trace output, trace reproduction, viewport/instrumentation/permission knobs, and test-external debugger settings." // ubs:ignore -- prose naming Bombadil's --remote-debugger option, not a debugger statement
-          : status === "implemented" && surfAgent
-            ? "Supported Surf runtime uses the shared surf explore operation on the nicobailon/surf-cli CLI (v2.20.0 or later; the workstation runs the adopted build with page.read --nodes), resolves TEST_CAPABILITIES_SURF_BIN, surf on PATH, or ~/.local/bin/surf, refuses builds without wait.ready/extract and the retired surf-go env vars, runs in an owned tab gated by wait.ready typed states, verifies explicit browser-state/DOM probes and extract-backed link rows, supports bounded same-origin --depth exploration, and reports graded user-flow coverage from verified probes. Empty output, non-JSON output, refused readiness states, and target URLs without a matching browser-state probe fail closed as unverified coverage."
-            : bombadilAgent && bombadilPresent
-              ? "Bombadil is vendored in the repo, but the orchestrator currently rejects bombadil agents until a real runtime path is restored."
-              : undefined,
+      notes: guidance(sensor, agentNotes[agent]),
     }),
   );
 }
@@ -416,7 +414,7 @@ capabilities.push(
     },
     attachPoints: ["src/core/orchestrator.ts", "docs/api/types.md"],
     notes:
-      "Supported orchestrator agents emit observation.v1 diagnostic events for Surf coverage, Bombadil property exploration, and CLI smoke execution. When correlation is enabled, orchestrator runs can also include component-level semantic synthesis, suite-level observation correlation, deterministic calibrated root_cause observations for at least two independent same-component failed-or-errored observed current-run evidence units from at least two sensors that agree on the same failure class, and non-authoritative propagation observations when dependent components both have high-calibration root_causes and a bounded propagation link appears across default or operator-configured topology edges (e.g., api timeout paired with web runtime failure). Propagation observations carry low calibration by design, declare non-authoritative heuristic status in their evidence, and never make prediction or causality-overclaim language. The root-cause corpus dogfoods CLI, API contract/runtime/auth-boundary/network-connectivity/resource-exhaustion/configuration, Surf, selector/DOM, Bombadil/property ambiguity, same-component mixed-class suppression, linked finding/current-run evidence disagreement suppression, simultaneous component-scoped diagnoses, three-sensor agreement calibration, multi-component (Bombadil+CLI, Surf+CLI+API) fixtures, cli-to-api/cli-to-web/custom-topology propagation cases, and propagation synthesis guardrails including auth-boundary, network-connectivity, resource-exhaustion, and configuration-error no-propagation with machine-readable root-cause and propagation coverage floors. The runtime diagnostic corpus adds a narrow real cli-tester subprocess proof lane for single-sensor suppression, two-sensor command_resolution, two-sensor timeout_or_latency, same-component mixed-class suppression, correlation-disabled suppression, unique observation IDs, and no prediction/causal/repair-order wording. The public library exports the bounded root-cause vocabulary as RootCauseFailureClass plus ROOT_CAUSE_FAILURE_CLASSES, root_cause observations expose structured semantics.failureClass, propagation observations expose structured semantics.propagationLink, and the packed-consumer smoke proves calibrated root_cause and low-calibration non-authoritative propagation observations survive through the distributed library API. Observations explain sensor facts; findings and coverage remain pass/fail authority.",
+      "Supported orchestrator agents emit observation.v1 diagnostic events for Surf coverage, Bombadil property exploration, and CLI smoke execution. When correlation is enabled, orchestrator runs can also include component-level semantic synthesis, suite-level observation correlation, deterministic calibrated root_cause observations for at least two independent same-component failed-or-errored observed current-run evidence units from at least two sensors that agree on the same failure class, and non-authoritative propagation observations when dependent components both have high-calibration root_causes and a bounded propagation link appears across default or operator-configured topology edges (e.g., api timeout paired with web runtime failure). Propagation observations carry low calibration by design, declare non-authoritative heuristic status in their evidence, and never make prediction or causality-overclaim language. The root-cause corpus dogfoods CLI, API contract/runtime/auth-boundary/network-connectivity/resource-exhaustion/configuration, Surf, selector/DOM, Bombadil/property ambiguity, same-component mixed-class suppression, linked finding/current-run evidence disagreement suppression, simultaneous component-scoped diagnoses, three-sensor agreement calibration, multi-component (Bombadil+CLI, Surf+CLI+API) fixtures, cli-to-api/cli-to-web/custom-topology propagation cases, and propagation synthesis guardrails including auth-boundary, network-connectivity, resource-exhaustion, and configuration-error no-propagation with machine-readable root-cause and propagation coverage floors. The runtime diagnostic corpus adds a narrow real cli-tester subprocess proof lane for single-sensor suppression, two-sensor command_resolution, two-sensor timeout_or_latency, same-component mixed-class suppression, correlation-disabled suppression, unique observation IDs, and no prediction/causal/repair-order wording. The public library exports the bounded root-cause vocabulary as RootCauseFailureClass plus ROOT_CAUSE_FAILURE_CLASSES, root_cause observations expose structured semantics.failureClass, propagation observations expose structured semantics.propagationLink, and the packed-consumer smoke proves calibrated root_cause and low-calibration non-authoritative propagation observations survive through the distributed library API. Observations explain sensor facts. Read summary.determination with classified outcomes, coverage and unresolved effects, not findings or exit status alone.",
   }),
 );
 
@@ -434,7 +432,7 @@ const libraryCapabilities = [
       docs: ["docs/project/2026-09-07-slice-s6-notes.md"],
     },
     notes:
-      "The browser surface at 0.4.0: an owned scope over unowned state. SurfSession opens one tab, gates it once with wait.ready, runs declared steps through the run's mutation ledger, runs registered read-only observers after the steps and closes the tab in finally. The effect class of every step comes from the surf adapter's static command map, not from the caller; the browser lifecycle verbs belong to the session; a step that names a tab this run did not create, or runs before open(), is refused with owned_tab_required. Page-side script carries no class: evaluate(code, {effect, reason}) refuses an undeclared script and checks a read_only claim against a static denylist before any process exists. plan, apply and explainUnreachable are declared seams that refuse with unsupported_surf_action in this build. Live-verified through surf explore against Chromium (Agent) on docs.python.org and github.com/login.",
+      "The browser surface in this checkout: an owned scope over unowned state. SurfSession opens one tab, gates it once with wait.ready, runs declared steps through the run's mutation ledger, runs registered read-only observers after the steps and closes the tab in finally. The effect class of every step comes from the surf adapter's static command map, not from the caller; the browser lifecycle verbs belong to the session; a step that names a tab this run did not create, or runs before open(), is refused with owned_tab_required. Page-side script carries no class: evaluate(code, {effect, reason}) refuses an undeclared script and checks a read_only claim against a static denylist before any process exists. plan reads a form, apply returns a restricted runner after readiness, and explainUnreachable diagnoses selector reachability. Neither a plan nor an applied receipt proves a postcondition.",
   },
   {
     id: "library:A11ySnapshotChannel",
@@ -533,7 +531,7 @@ const passport = {
   repo_name: packageJson.name,
   package_version: packageJson.version,
   projection_note:
-    "Informational capability projection for this repo. Useful now, but not authoritative task or product state. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
+    "Informational projection for this checkout only. Not packed. Neither package_version nor verified establishes published behavior. Use capabilities --json in the matching local tarball. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
   support_state_vocabulary: ["supported", "experimental", "unsupported", "parked", "library_only"],
   verification_state_vocabulary: ["verified", "contract_only", "present_only", "unverified"],
   capabilities: capabilities.sort((left, right) => left.id.localeCompare(right.id)),

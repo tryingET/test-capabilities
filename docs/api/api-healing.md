@@ -174,7 +174,7 @@ field existed - and derives what it may do:
 | determination | what the healer does |
 |---|---|
 | `excluded`, or no determination at all | proposes as before |
-| `suspected` | proposes, with `requiresReview: true` forced and a typed `frameCaveat` naming the candidate frames a reviewer must check. `heal --apply` refuses it |
+| `suspected` | proposes, with `requiresReview: true` forced and a typed `frameCaveat` naming the candidate frames a reviewer must check. apply mode refuses it |
 | `confirmed` | no proposal. A `HealingRefusal` records the selector, the reason and the `frame.switch` the repair actually needs (`index`/`frameId`, `urlPrefix`, `hops`) |
 | `undetermined`, `unavailable` | no proposal. A `HealingRefusal` records the reason and no suggestion: there is no candidate list a reviewer could check |
 
@@ -202,12 +202,12 @@ interface HealingRefusal {
 ```
 
 Extension frame ids are per page load, so a suggestion always carries the origin as well and a
-consumer must re-diagnose before switching. `heal --json` reports `refusals[]` next to
+consumer must re-diagnose before switching. The operation envelope (not a CLI JSON flag) reports `refusals[]` next to
 `proposals[]`, and a dry-run proposal artifact carries both plus `summary.refusal_count`.
 
 ### `applyProposal(proposal)`
 
-Apply a fix to the file.
+Low-level file mutation, not the checkpoint-enforcing CLI workflow. Do not call this from an automatic proposal loop.
 The runtime targets the proposal's recorded line and, when available, column so duplicate selectors elsewhere in the file are not rewritten accidentally.
 
 ```typescript
@@ -247,7 +247,7 @@ The artifacts are only supported for dry runs. If `proposalOutput` or `verificat
 
 Mutation mode (`dryRun: false`) requires `checkpointRef` when proposals would be applied. The ref must come from an external checkpoint/restore authority; `test-capabilities` records the identity but does not create checkpoints or perform rollback.
 
-To apply a reviewed proposal artifact instead of recomputing proposals, pass `proposalInput` with the same intended mutation boundary in `dir` plus `checkpointRef`:
+Only after separate write authorization and checkpoint creation, to apply a reviewed proposal artifact instead of recomputing proposals, pass `proposalInput` with the same intended mutation boundary in `dir` plus `checkpointRef`:
 
 ```typescript
 await executeHealOperation({
@@ -300,63 +300,23 @@ receipt, never the number of planned proposals. `--receipt-output <file>` export
 receipts as one `test-capabilities.heal.receipts` artifact; the per-receipt files under
 `receipts.dir` are written either way, and they are what the interlock reads.
 
-### Example
-
-```typescript
-const healer = new TestFileHealer();
-
-const proposals = await healer.analyzeFile('./tests/login.spec.ts');
-
-// Group by confidence
-const auto = proposals.filter(p => p.confidence >= 0.9);
-const review = proposals.filter(p => p.confidence >= 0.7 && p.confidence < 0.9);
-
-// Auto-apply high confidence fixes
-for (const p of auto) {
-  await healer.applyProposal(p);
-  console.log(`Fixed line ${p.line}: ${p.oldSelector} → ${p.newSelector}`);
-}
-
-// Show those needing review
-for (const p of review) {
-  console.log(`Review: ${p.file}:${p.line}`);
-  console.log(`  - ${p.oldSelector}`);
-  console.log(`  + ${p.newSelector}`);
-}
-```
-
----
-
 ## CLI Usage
 
+Start with a dry run on an approved directory. Use fresh private artifact paths. Confidence
+isn't authorization. Check the proposals, frame caveats, refusal count and in-memory
+verification. This does not execute the suite. Missing proposals need not mean no problems.
+
 ```bash
-# Analyze broken tests (directory must exist)
-test-capabilities heal --dir ./tests
-
-# Dry run (show fixes without applying)
-test-capabilities heal --dir ./tests --dry-run
-
-# Dry run with durable proposal + verification artifacts for review / replay-ledger follow-through
 test-capabilities heal --dir ./tests --dry-run \
-  --proposal-output artifacts/heal-proposals.json \
-  --verification-output artifacts/heal-verification.json
-
-# Evidence-backed dry run: cite diagnostic findings as triggeringFindingId in proposals
-test-capabilities heal --dir ./tests --dry-run \
-  --findings-input artifacts/orchestrator-findings.json \
-  --proposal-output artifacts/heal-proposals.json
-
-# Apply proposals only after an external checkpoint exists
-test-capabilities heal --dir ./tests --checkpoint-ref checkpoint/test-capabilities/heal-001
-
-# Apply and export the run's mutation receipts for review
-test-capabilities heal --dir ./tests --checkpoint-ref checkpoint/heal-001 \
-  --receipt-output artifacts/heal-receipts.json
-
-# After inspecting the subject of a receipt that is still attempting or unknown
-test-capabilities heal --dir ./tests --checkpoint-ref checkpoint/heal-002 \
-  --supersede-receipt 6f1c2f4e-0f2a-4a1e-9a2b-6f0a1d3c7e55
+  --proposal-output proposals.json --verification-output verification.json
 ```
+
+**Omitting `--dry-run` selects apply.** Only a separately authorized task may use
+`--proposal-input proposals.json` with the same `--dir`, a real external `--checkpoint-ref`
+and durable receipts. This excludes dry run and findings input. Never strip review flags or
+frame caveats. Optional `--receipt-output` exports an aggregate, not proof the fix works.
+On interruption or an attempting or unknown receipt, stop. Preserve artifacts and locks for
+independent operator inspection of post-state. Never retry, delete or supersede to continue.
 
 Receipts live under `receipts.dir`, which for `heal` defaults to `<--dir>/.test-capabilities/receipts`
 (`TEST_CAPABILITIES_RECEIPTS_DIR` overrides it). Nothing there is ever deleted by the framework;
@@ -365,4 +325,4 @@ store that does not survive the run — `$TMPDIR`, a CI job workspace, a linked 
 refused with `mutation_receipts_ephemeral` unless `receipts.ephemeral: true` (or
 `TEST_CAPABILITIES_RECEIPTS_EPHEMERAL=1`) accepts it, which every receipt then records.
 
-`--findings-input` accepts exactly one of a bare findings array, an object with `findings`, or full `test --json` output with `result.findings`. The findings are caller-supplied diagnostic evidence, not causal authority; malformed or ambiguous inputs fail closed, and equivalent selector spellings such as `getByTestId('old-login')`, `[data-testid="old-login"]`, and `[data-testid='old-login']` are normalized only for deterministic matching.
+`--findings-input` accepts exactly one of a bare findings array, an object with `findings`, or full `test --json` output with `result.findings`. Redacted captures and retained results do not qualify. The findings are caller-supplied diagnostic evidence, not causal authority; malformed or ambiguous inputs fail closed, and equivalent selector spellings such as `getByTestId('old-login')`, `[data-testid="old-login"]`, and `[data-testid='old-login']` are normalized only for deterministic matching.
