@@ -82,7 +82,7 @@ and the complete file, stop. Preserve evidence and locks for the operator.
 test-capabilities explain run.json --run-id "$run_id" --sha256 "$sha256" --json
 ```
 
-`explain` reads only the named local result (regular file, no final symlink, at most 256 KiB).
+`explain FILE` reads only the named local result (regular file, no final symlink, at most 256 KiB).
 It checks the pins, format, schema, same producer version, timestamp and consistency with the
 kernel determination rules. It does not discover a project, consult the receipt store, probe a
 target, restore a job or authorize another attempt. Exit 0 means an
@@ -103,6 +103,45 @@ the test passed. Omit `--json` for text. On error (exit 1), no determination is 
   `unknown` lock. Only the operator can resolve uncertainty by independent inspection.
 - Read `uncertainty` and follow `nextSteps[].actor`: agents can inspect existing evidence;
   operator steps require a person. None grants permission. Never retry or supersede automatically.
+
+---
+
+## Private project result
+
+```bash
+# Instead of --capture, only on an independently authorized test:
+test-capabilities test --config suite.yaml --retain-last --json
+# Later, offline, from the same project:
+test-capabilities explain --last --json
+```
+
+- **Off by default.** Each opt-in replaces just one result. Same redacted stdout, independent
+  stderr pins, exit semantics and [limits](#capture-and-recovery) as capture. Do not combine
+  with `--capture` or supersession. No global setting, ancestor search, fallback or history list.
+- Project means **physical working directory**, not a Git root, config name or target. Use a
+  trusted, stable, owner-controlled Linux directory (not group/world writable), local filesystem
+  with atomic rename and `/proc/self/fd`. The retained test's config must resolve directly here.
+  Directory aliases converge. Keep `.test-capabilities-last/` private and out of Git and sync
+  tools, separate from receipts. Only CLI `test` here participates; other directories, library
+  calls and other commands are not tracked.
+- **Workspace writes, separate from the suite's target effect.** Only opt-in creates the 0700
+  directory. Once present, every CLI test here, including opt-out, reserves an exclusive 0600
+  `pending` marker and invalidates `current` before agents start. A completed opt-out removes
+  the marker without saving anything. Retention syncs a fixed identity header and the redacted
+  bytes, then atomically renames `pending` to `current`. Concurrent writers can be refused.
+  A rejected request before reservation is not a newer run. Authorize storage separately;
+  planning and preflight neither inspect the slot nor grant that permission.
+- `--last` requires `--json` and accepts neither file nor pins. It checks project and file
+  identity, run ID and digest, not a signature. Compare `saved.runId` and `sha256` against the
+  independent record. Do not trust a writable-by-others project or a compromised account.
+  A report is historical only. At **24 hours** from `capturedAt`, lookup refuses; expiry does
+  not erase bytes. Never infer freshness, absence of outstanding effects or permission.
+- **Stop on pending, unsafe storage, mismatched pins or interruption.** No fallback to a prior
+  success. Preserve artifacts and locks. The operator must independently inspect receipts and
+  post-state, resolve any uncertainty and confirm no writer is active. Never repair, retry or
+  supersede automatically. Only after that, for recovery or removal, the owner can move the
+  entire private slot aside to secure storage, or remove a known disposable completed slot.
+  Never remove the mutation ledger. See [errors](errors.md#saved-results).
 
 ---
 
@@ -374,9 +413,10 @@ Supported options:
 | `--supersede-receipt <receipt_id>` | Explicit operator decision only after inspection, never an automatic retry | unset |
 | `--json` | Print the full machine-readable operation envelope for agents/CI instead of the banner and human summary | `false` |
 | `--capture` | With `--json`, replace that full output with a [redacted saved result](#capture-and-recovery). Cannot supersede receipts. | `false` |
+| `--retain-last` | With `--json`, emit and store one [private project result](#private-project-result). No `--capture` or supersession. | `false` |
 
 Important:
-- `--json` without `--capture` emits the same `TestOperationResultEnvelope` returned by `executeCliOperation({ command: 'test' }, input)`, including `operationId`, normalized `input`, `effectiveConfig`, `summary`, and the full orchestrator `result`
+- `--json` without `--capture` or `--retain-last` emits the same `TestOperationResultEnvelope` returned by `executeCliOperation({ command: 'test' }, input)`, including `operationId`, normalized `input`, `effectiveConfig`, `summary`, and the full orchestrator `result`
 - the supported orchestrator agents are `bombadil`, `surf`, and `cli-tester`; `terminal-fuzzer` is experimental and `api-fuzzer` unsupported
 - a URL `--target` does **not** replace `targets.cli` when `cli-tester` is still enabled for the run
 - `test --quick --target https://...` still works when an enabled `bombadil` or `surf` agent is the active web consumer

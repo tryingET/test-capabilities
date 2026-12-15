@@ -12,6 +12,7 @@ import {
 } from "./discovery-guidance.js";
 import type { EffectDeclaration } from "./effects.js";
 import { inspectionText, inspectProject } from "./inspect.js";
+import { explainLast, lastResult } from "./last-result.js";
 import { CLI_OPERATION_REGISTRY, CLI_ROUTE_MANIFEST } from "./operations/dispatch-manifest.js";
 import { planTest, planText } from "./operations/plan.js";
 import type {
@@ -74,7 +75,7 @@ const dynamicEffects: Partial<Record<OperationId, StaticEffect>> = {
   test: {
     effect: "conditional",
     reason:
-      "Worst enabled sensor effect: read_only or mutating (target); check config and receipts.",
+      "Worst enabled sensor effect: read_only or mutating (target); check config and receipts. CLI invalidates an existing workspace slot before execution; only --retain-last creates or saves one.",
   },
   init: { effect: "conditional", reason: "Writes workspace config unless --print (read_only)." },
   heal: {
@@ -120,7 +121,7 @@ function operationFlags(
   for (const option of options) {
     const key = option.attributeName();
     // Run context and output flags do not belong in the operation input.
-    const dispatch = id === "test" && (key === "supersedeReceipt" || key === "capture");
+    const dispatch = id === "test" && ["supersedeReceipt", "capture", "retainLast"].includes(key);
     if (keys.has(key) || dispatch) {
       result.push(flag(option, guards[key] === "unsupported" ? "unsupported" : support));
     } else if (id === "surf.explore" && key === "config") {
@@ -164,10 +165,10 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       support: "supported",
       effect: {
         effect: "read_only",
-        reason: "One explicit local saved result. No target or receipt lookup.",
+        reason: "One pinned file or --last project slot. No target or receipt lookup.",
       },
       prerequisites:
-        "test --capture --json stdout file and both independent stderr pins from that run.",
+        "test --capture --json stdout file and both independent stderr pins, or --last --json in the same project after test --retain-last --json.",
       evidenceLimit: "Historical observation only, not authenticity, current state or permission.",
       nextCheck:
         "Stop on missing or mismatched evidence. Operator resolves unknown effects; never retry.",
@@ -382,7 +383,14 @@ export function createCliParser(version: string) {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
   });
   command("explain").action((file, options) => {
-    const report = explainResult(file, options, version);
+    const { last, json, runId, sha256 } = options;
+    if (
+      last
+        ? !json || file !== undefined || runId !== undefined || sha256 !== undefined
+        : file === undefined || runId === undefined || sha256 === undefined
+    )
+      throw invalidUsage(true);
+    const report = last ? explainLast(version) : explainResult(file, options, version);
     console.log(options.json ? JSON.stringify(report, null, 2) : explanationText(report));
   });
   command("plan").action(async (directory, options) => {
@@ -393,5 +401,9 @@ export function createCliParser(version: string) {
     const report = inspectProject(directory);
     console.log(options.json ? JSON.stringify(report, null, 2) : inspectionText(report));
   });
-  return { program, command, savedResult: { captureError, captureResult, invalidUsage } };
+  return {
+    program,
+    command,
+    savedResult: { captureError, captureResult, invalidUsage, lastResult },
+  };
 }

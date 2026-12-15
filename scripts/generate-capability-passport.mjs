@@ -57,7 +57,11 @@ function capabilityEntry({
 
 const commandEvidence = {
   explain: {
-    tests: ["tests/explain_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+    tests: [
+      "tests/explain_contract.test.mjs",
+      "tests/last_result_contract.test.mjs",
+      "scripts/check-consumer-discovery.mjs",
+    ],
     commands: ["npm test", "npm run consumer:smoke", "test-capabilities explain --help"],
   },
   plan: {
@@ -93,6 +97,7 @@ const commandEvidence = {
       "tests/cli_fail_closed_contract.test.mjs",
       "tests/operation_kernel_contract.test.mjs",
       "tests/capability_drill_contract.test.mjs",
+      "tests/last_result_contract.test.mjs",
     ],
     commands: ["npm test", "npm run capability:drill -- --surf-mode shim --skip-build"],
   },
@@ -186,7 +191,12 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
       evidence: commandEvidence[command],
       attachPoints:
         command === "explain"
-          ? ["src/core/saved-result.ts", "src/core/determination.ts", "bin/test-capabilities"]
+          ? [
+              "src/core/saved-result.ts",
+              "src/core/last-result.ts",
+              "src/core/determination.ts",
+              "bin/test-capabilities",
+            ]
           : command === "plan"
             ? [
                 "src/core/operations/plan.ts",

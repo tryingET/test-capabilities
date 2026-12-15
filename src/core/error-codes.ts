@@ -34,6 +34,11 @@ export const CLI_ERROR_CODES = [
   "saved_result_identity",
   "saved_result_invalid",
   "saved_result_unreadable",
+  "last_result_missing",
+  "last_result_unsafe",
+  "last_result_pending",
+  "last_result_expired",
+  "last_result_write_failed",
   /** the framework raised an error the registry does not name yet; never a target verdict */
   "unclassified_error",
 ] as const;

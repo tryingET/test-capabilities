@@ -15,11 +15,19 @@ export function declareCli(version: string) {
     return pin;
   };
   program
-    .command("explain <file>")
+    .command("explain [file]")
     .allowExcessArguments(false)
-    .description("Explain one saved test --capture result offline; never retry or consult receipts")
-    .requiredOption("--run-id <uuid>", "Expected original test run ID", once)
-    .requiredOption("--sha256 <digest>", "Expected original saved bytes digest", once)
+    .description("Explain one saved test result offline; never retry or consult receipts")
+    .option(
+      "--last",
+      "With --json, use only the private project slot instead of FILE and pins",
+      (_value, previous) => {
+        if (previous) program.error("Supply --last only once.");
+        return true;
+      },
+    )
+    .option("--run-id <uuid>", "Expected original test run ID (required for FILE)", once)
+    .option("--sha256 <digest>", "Expected original saved bytes digest (required for FILE)", once)
     .option("--json", "Print a versioned historical explanation, not a new verdict");
   program
     .command("plan [directory]")
@@ -106,7 +114,14 @@ export function declareCli(version: string) {
       "--capture",
       "With --json, emit a redacted saved result instead; retain runId and sha256 from stderr separately. No supersession.",
     )
-    .option("--json", "Print the full machine-readable operation envelope");
+    .option(
+      "--retain-last",
+      "With --json, emit and privately retain one redacted result here (Linux, 24h read limit). No --capture or supersession.",
+    )
+    .option(
+      "--json",
+      "Print the full machine-readable operation envelope unless capturing or retaining",
+    );
 
   program
     .command("surf")

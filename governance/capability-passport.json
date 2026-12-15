@@ -174,11 +174,16 @@
       "support_state": "supported",
       "verification_state": "verified",
       "evidence": {
-        "tests": ["tests/explain_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+        "tests": [
+          "tests/explain_contract.test.mjs",
+          "tests/last_result_contract.test.mjs",
+          "scripts/check-consumer-discovery.mjs"
+        ],
         "commands": ["npm test", "npm run consumer:smoke", "test-capabilities explain --help"]
       },
       "attach_points": [
         "src/core/saved-result.ts",
+        "src/core/last-result.ts",
         "src/core/determination.ts",
         "bin/test-capabilities"
       ],
@@ -333,7 +338,8 @@
         "tests": [
           "tests/cli_fail_closed_contract.test.mjs",
           "tests/operation_kernel_contract.test.mjs",
-          "tests/capability_drill_contract.test.mjs"
+          "tests/capability_drill_contract.test.mjs",
+          "tests/last_result_contract.test.mjs"
         ],
         "commands": ["npm test", "npm run capability:drill -- --surf-mode shim --skip-build"]
       },

@@ -106,6 +106,8 @@ export function requireRegisteredOperation(
 /** Options an entry point may pass into the run it is minting (`--supersede-receipt`). */
 export interface ExecuteCliOperationOptions {
   supersedeReceiptId?: string;
+  /** Trusted adapter only. Synchronous, after binding and before any agent runs. */
+  onTestBound?: (runId: string, receiptsDir: string) => void;
 }
 
 /**
@@ -127,7 +129,10 @@ export async function executeCliOperation(
   // `test` needs the full effective config to classify and mint the run. Its public
   // effect query is a separate preflight, not a way to pass authority to execute.
   if (operation.id === "test") {
-    return runTestOperation(rawInput, { supersedeReceiptId: options.supersedeReceiptId });
+    return runTestOperation(rawInput, {
+      supersedeReceiptId: options.supersedeReceiptId,
+      onTestBound: options.onTestBound,
+    });
   }
   const normalizedInput = operation.inputSchema.parse(rawInput);
 

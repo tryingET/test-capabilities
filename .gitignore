@@ -41,5 +41,8 @@ ontology/dist/
 # Nothing here is ever deleted by the framework; deleting it is an interlock reset.
 .test-capabilities/
 
+# Opt-in redacted project slot (not a receipt store).
+.test-capabilities-last/
+
 # Generated projections (AK is the work authority; `ak work-items export` regenerates it)
 governance/work-items.json

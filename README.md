@@ -88,7 +88,10 @@ and keep the run ID and SHA-256 from stderr separately. After interruption, use
 `test-capabilities explain FILE --run-id UUID --sha256 DIGEST --json` to read that result offline.
 It explains what was observed then, not what works now. Missing evidence or an unknown effect?
 Stop, preserve receipts and involve the operator. **Never rerun to recover a missing result.**
-See [capture and recovery](docs/api/cli.md#capture-and-recovery).
+For a single private slot in this Linux project instead, explicitly use `--retain-last --json`
+on that authorized test, then `test-capabilities explain --last --json` in the same directory.
+There is no global history. The next CLI test invalidates the slot even without opt-in; a
+pending marker means stop. See [retention and recovery](docs/api/cli.md#private-project-result).
 
 `<command> --help` marks compatibility syntax, including `predict`, `visualize`, `report` and
 `test --autonomous` / `--self-heal`, as unsupported. These fail closed. Surf shares one parser:
@@ -129,7 +132,7 @@ Packed npm consumers should treat Bombadil as an external tool requirement: the 
 
 | Surface | Status | Notes |
 |---------|--------|-------|
-| `explain` command | Implemented | Read one pinned, redacted saved test result without running any checks or consulting receipts |
+| `explain` command | Implemented | Read a pinned file or the private opt-in project result without running checks or consulting receipts |
 | `capabilities` command | Implemented | Static command, flag and sensor catalog; no runtime probes or run envelope |
 | `doctor` command | Implemented | Zero-external-dependency package and environment diagnostics; optional surf CLI/Bombadil-compatible runtimes warn when absent instead of failing; a found surf CLI is probed for version, mechanisms and `surf doctor` socket/manifest state |
 | `init` command | Implemented | Generates a minimal valid `test-capabilities.yaml` for the zero-external-dependency `cli-tester` path and refuses overwrites without `--force` |

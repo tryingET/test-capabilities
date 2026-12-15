@@ -22,7 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
-  explain [options] <file>                   [supported] Explain one saved test --capture result offline; never retry or consult receipts
+  explain [options] [file]                   [supported] Explain one saved test result offline; never retry or consult receipts
   plan [options] [directory]                 [supported] Plan a test without running tools, granting permission or touching targets
   inspect [options] [directory]              [supported] Read bounded static project hints under . without running project code
   capabilities [options]                     [supported] List static support, effects and limits without probing
@@ -45,20 +45,24 @@ Start with capabilities --json for static support. Use doctor for separate runti
 ## `test-capabilities explain`
 
 ```text
-Usage: test-capabilities explain [options] <file>
+Usage: test-capabilities explain [options] [file]
 
-[supported] Explain one saved test --capture result offline; never retry or
-consult receipts
+[supported] Explain one saved test result offline; never retry or consult
+receipts
 
 Options:
-  --run-id <uuid>    [supported] Expected original test run ID
-  --sha256 <digest>  [supported] Expected original saved bytes digest
+  --last             [supported] With --json, use only the private project slot
+                     instead of FILE and pins
+  --run-id <uuid>    [supported] Expected original test run ID (required for
+                     FILE)
+  --sha256 <digest>  [supported] Expected original saved bytes digest (required
+                     for FILE)
   --json             [supported] Print a versioned historical explanation, not
                      a new verdict
   -h, --help         display help for command
 
-  Effect: read_only - One explicit local saved result. No target or receipt lookup.
-  Needs: test --capture --json stdout file and both independent stderr pins from that run.
+  Effect: read_only - One pinned file or --last project slot. No target or receipt lookup.
+  Needs: test --capture --json stdout file and both independent stderr pins, or --last --json in the same project after test --retain-last --json.
   Limit: Historical observation only, not authenticity, current state or permission.
   Next: Stop on missing or mismatched evidence. Operator resolves unknown effects; never retry.
 ```
@@ -153,11 +157,15 @@ Options:
                                     saved result instead; retain runId and
                                     sha256 from stderr separately. No
                                     supersession.
+  --retain-last                     [supported] With --json, emit and privately
+                                    retain one redacted result here (Linux, 24h
+                                    read limit). No --capture or supersession.
   --json                            [supported] Print the full machine-readable
-                                    operation envelope
+                                    operation envelope unless capturing or
+                                    retaining
   -h, --help                        display help for command
 
-  Effect: conditional - Worst enabled sensor effect: read_only or mutating (target); check config and receipts.
+  Effect: conditional - Worst enabled sensor effect: read_only or mutating (target); check config and receipts. CLI invalidates an existing workspace slot before execution; only --retain-last creates or saves one.
   Needs: Valid config with enabled sensors, their targets and authority for each effect.
   Limit: Check the determination, subject and observed evidence, not just exit or receipts.
   Next: Inspect doctor --config <file> --for test --json for preflight only; it may probe tools.

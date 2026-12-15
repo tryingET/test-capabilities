@@ -187,5 +187,12 @@ export function checkConsumerDiscovery({
   assert.ok(missing.stopReasons.includes("cli_not_executable"));
   assert.equal(missing.candidate, null);
 
+  // Repeat the full retention matrix through the installed executable. No source
+  // runtime roots, inherited profiles, project files or ledger from other checks.
+  const controls = new URL("../tests/last_result_contract.test.mjs", import.meta.url).pathname;
+  run(process.execPath, ["--test", controls], {
+    ...isolated,
+    env: { ...isolated.env, AX_PACKED_BIN: binPath },
+  });
   assert.deepEqual(readdirSync(emptyHome), []);
 }

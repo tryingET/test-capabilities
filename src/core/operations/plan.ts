@@ -74,7 +74,7 @@ function steps(configured: boolean, valid: boolean, ready: boolean) {
         id: "confirm_authorization",
         dependsOn: ["check_dependencies"],
         instruction:
-          "Stop for separate authorization of every target, argument, effect and evidence disclosure.",
+          "Stop for separate authorization of every target, argument, effect and evidence disclosure. CLI test invalidates an existing workspace slot; retaining a new result is opt-in only.",
       },
       {
         id: "recheck_test",

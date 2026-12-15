@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://softwareco.local/schemas/testcapabilities.explain.v1.schema.json",
-  "title": "Historical explanation of one explicitly identified saved result",
+  "title": "Historical explanation of one pinned file or private project result; not current state or authority",
   "type": "object",
   "additionalProperties": false,
   "required": [

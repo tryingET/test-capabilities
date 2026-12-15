@@ -124,7 +124,10 @@ export async function runTestOperation(
         "A guarded test requires a fresh run without overrides.",
       );
     const { config, context } = await recheckPlan(input);
-    return new TestOperationSuite(config).execute(input, { context });
+    return new TestOperationSuite(config).execute(input, {
+      context,
+      onTestBound: options.onTestBound,
+    });
   }
   const config = effectiveTestConfig(input);
   assertMeaningfulTestTargetOverride(input.target, config);

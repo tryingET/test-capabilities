@@ -424,7 +424,9 @@ interface TestResult {
 
 ### Saved result and explanation
 
-`test --capture --json` is an output option, not an operation input. Its
+`test --capture --json` and `test --retain-last --json` are CLI output choices, not operation
+inputs. Only the latter writes a new [private slot](cli.md#private-project-result); its identity
+header is local storage metadata, not part of the stdout schema. Their common
 [closed projection](../../schemas/testcapabilities.saved-result.v1.schema.json) contains the
 original test run ID, a reduced determination without free text and typed observations, not the
 full envelope. `explain` is a static `CliCommand`, not a `CliRoute`. The

@@ -19,7 +19,7 @@ import { errorCode, FrameworkError } from "./runtime-contract.js";
 
 export const SAVED_SCHEMA_VERSION = "testcapabilities.saved-result.v1";
 export const EXPLAIN_SCHEMA_VERSION = "testcapabilities.explain.v1";
-const limit = 256 * 1024;
+export const savedByteLimit = 256 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 const issue = z.enum([
@@ -99,7 +99,7 @@ function consistent(doc: Saved) {
   );
 }
 
-/** Only for the executable's --capture path. The default operation envelope is unchanged. */
+/** Only for the executable's explicit capture or retention paths. The default operation envelope is unchanged. */
 export function captureResult(output: TestOperationResultEnvelope, producerVersion: string) {
   const { result, operationId, runId } = output;
   const {
@@ -131,7 +131,7 @@ export function captureResult(output: TestOperationResultEnvelope, producerVersi
 
   if (
     !consistent(doc) ||
-    Buffer.byteLength(bytes) > limit ||
+    Buffer.byteLength(bytes) > savedByteLimit ||
     result.passed !== (value === "verified")
   ) {
     throw new FrameworkError("capture_failed", "Cannot safely capture this result.");
@@ -143,12 +143,12 @@ const checkOriginal =
   "Preserve the original and the independent pins. Stop; do not retry or clear receipts. Ask the operator to resolve any uncertain effect.";
 export function invalidUsage(explain: boolean) {
   const usage = explain
-    ? "Use explain FILE --run-id UUID --sha256 DIGEST [--json]."
-    : "Use test --capture --json without supersession.";
+    ? "Use explain FILE --run-id UUID --sha256 DIGEST [--json] or explain --last --json."
+    : "Use test --capture --json or test --retain-last --json without supersession.";
   return rejected("unsupported_option", usage);
 }
 
-function rejected(code: string, message: string, kind = "refusal") {
+export function rejected(code: string, message: string, kind = "refusal") {
   return new FrameworkError(code, `${message} ${checkOriginal}`, {
     kind,
     authorization: "not_granted",
@@ -159,6 +159,10 @@ function rejected(code: string, message: string, kind = "refusal") {
 /** Never relay paths, YAML, arbitrary error text, receipts or unowned codes. */
 export function captureError(error: unknown) {
   const code = errorCode(error);
+  if (code === "last_result_pending" || code === "last_result_unsafe")
+    return rejected(code, "Project slot busy, incomplete or unsafe. No new test started.");
+  if (code === "last_result_write_failed")
+    return rejected(code, "Execution started; last result not confirmed.", "runtime_fault");
   if (
     [
       "config_invalid",
@@ -194,7 +198,7 @@ function readDocument(file: string) {
     );
     try {
       const before = fs.fstatSync(fd);
-      if (!before.isFile() || !before.size || before.size > limit) return;
+      if (!before.isFile() || !before.size || before.size > savedByteLimit) return;
       const bytes = Buffer.alloc(before.size);
       let offset = 0;
       while (offset < bytes.length) {
@@ -286,8 +290,15 @@ export function explainResult(
   ) {
     throw rejected("saved_result_identity", "Supply original --run-id and --sha256.");
   }
-  const bytes = readDocument(file);
-  if (!bytes || digest(bytes) !== pins.sha256)
+  return explainBytes(readDocument(file), { runId: pins.runId, sha256: pins.sha256 }, version);
+}
+
+export function explainBytes(
+  bytes: Buffer | undefined,
+  pins: { runId: string; sha256: string },
+  version: string,
+) {
+  if (!bytes || bytes.length > savedByteLimit || digest(bytes) !== pins.sha256)
     throw rejected("saved_result_invalid", "Incomplete, changed or wrong result.");
   const doc = parseDocument(bytes);
   if (!doc) throw rejected("saved_result_invalid", "Invalid result format, schema or evidence.");

@@ -108,7 +108,7 @@ function report(
     targetEvidence: "not_checked",
     limitations: [
       "Local prerequisites only. No target execution, reachability check, permission or target proof.",
-      "A later test resolves a fresh request. Process exit and mutation receipts do not verify a target; fuzzers alone cannot verify a run.",
+      "A later test resolves a fresh request. Process exit and mutation receipts do not verify a target; fuzzers alone cannot verify a run. CLI test invalidates an existing workspace slot even without retention.",
     ],
     dependencies,
     agents,

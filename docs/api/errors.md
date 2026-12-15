@@ -41,8 +41,14 @@ even one that failed, instead carries `observed.issues` to separate those causes
 | `saved_result_unreadable` | Runtime fault. Check access to the original file, not the target. |
 | `saved_result_identity` | Refused. Check the original independent run ID, digest syntax and producer version. |
 | `saved_result_invalid` | Refused. Wrong bytes, malformed or unsupported evidence, unsafe file or inconsistent determination. Do not repair or rehash. |
+| `last_result_missing` | Refused. No result here. Do not search other projects or run a test to recover it. |
+| `last_result_expired` | Refused. At least 24 hours old. Not deleted, not fresh evidence. |
+| `last_result_pending` | Refused. Active or interrupted writer. No older result is returned. Preserve marker and receipts. |
+| `last_result_unsafe` | Refused. Unsafe scope, access, ownership, identity or slot content. Stop for owner inspection. |
+| `last_result_write_failed` | Runtime fault. Execution started but publication or invalidation was not confirmed. Preserve evidence and locks. |
 
-Missing required flags or supersession with capture are `unsupported_option`. Stop on missing
+See [private project recovery](cli.md#private-project-result). Missing required flags, conflicting
+selectors or supersession with capture or retention are `unsupported_option`. Stop on missing
 proof. Ask the operator to resolve any uncertain effect, even if an earlier test process exited.
 
 ---

@@ -36,13 +36,15 @@ export interface BoundTestRequest<T> {
 export interface TestRunOptions {
   context?: RunContext;
   supersedeReceiptId?: string;
+  /** Trusted adapter only. Synchronous, after binding and before any agent runs. */
+  onTestBound?: (runId: string, receiptsDir: string) => void;
 }
 
 /** A supplied run may contribute identity and its ledger, never a different policy. */
 export function bindTestRequest<T extends object>(
   config: ParsedTestCapabilitiesConfig,
   input: T,
-  { context, supersedeReceiptId }: TestRunOptions,
+  { context, supersedeReceiptId, onTestBound }: TestRunOptions,
 ): BoundTestRequest<T> {
   const effect = testEffectForConfig(config);
   const request = freezeSnapshot({
@@ -66,5 +68,6 @@ export function bindTestRequest<T extends object>(
       "The supplied run is in use or does not match the current test request. Start a new run with this config.",
     );
   }
+  onTestBound?.(run.runId, run.receiptStore.dir);
   return Object.freeze({ ...request, context: run });
 }
