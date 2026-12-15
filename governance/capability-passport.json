@@ -196,6 +196,20 @@
       "activation_requirements": []
     },
     {
+      "id": "cli:inspect",
+      "name": "inspect command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/inspect_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+        "commands": ["npm test", "npm run consumer:smoke", "test-capabilities inspect . --json"]
+      },
+      "attach_points": ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"],
+      "activation_requirements": []
+    },
+    {
       "id": "cli:predict",
       "name": "predict command",
       "surface_kind": "cli-command",

@@ -26,8 +26,21 @@ shape. `CAPABILITIES_SCHEMA_VERSION` identifies it. `capabilities` is a `CliComm
 `CliRoute` for dispatch. No operation envelope, run id or target evidence is created. See the
 [CLI reference](cli.md) for action-specific flag behavior and the `not_checked` assessment.
 `createCliParser(version)` builds a fresh Commander parser for help inspection (for example,
-`command("test").helpInformation()` on its return value). Only static discovery is bound;
+`command("test").helpInformation()` on its return value). Only static discovery and inspection are bound;
 the executable wires the operation handlers. Use `executeCliOperation` for library dispatch.
+
+### Project inspection
+
+```typescript
+import { inspectProject, type ProjectInspection } from 'test-capabilities';
+const report: ProjectInspection = inspectProject('.');
+```
+
+`inspectProject(directory = '.')` synchronously returns the [v1 report](../../schemas/testcapabilities.inspect.v1.schema.json)
+identified by `INSPECT_SCHEMA_VERSION`. Like `capabilities`, `inspect` is a `CliCommand`, not
+an operation. It reads bounded local hints only. It throws `FrameworkError` with code
+`inspect_root_invalid` for a refused root; check `report.gaps` for partial results and the
+[CLI reference](cli.md) for root restrictions and ordinal evidence locators.
 
 ## Operation-kernel types
 

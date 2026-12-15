@@ -212,6 +212,8 @@ export {
   renderFrameRootCauseEvidence,
   renderFrameRootCauseMarker,
 } from "./core/frame-root-cause.js";
+export type { ProjectInspection } from "./core/inspect.js";
+export { INSPECT_SCHEMA_VERSION, inspectProject } from "./core/inspect.js";
 export type {
   CliCommand,
   CliOperationResult,

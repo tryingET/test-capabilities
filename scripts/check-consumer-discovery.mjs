@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export function checkConsumerDiscovery({
@@ -61,6 +61,38 @@ export function checkConsumerDiscovery({
     assert.equal(JSON.parse(refusal.stdout).error.code, "unsupported_option");
   }
   assert.deepEqual(readdirSync(emptyHome), []);
+
+  const project = mkdtempSync(path.join(tempDir, "inspect-"));
+  const local = { ...isolated, cwd: project };
+  writeFileSync(
+    path.join(project, "package.json"),
+    '{"bin":"./tool","scripts":{"dev":"private-marker"}}',
+  );
+  const inspection = run(binPath, ["inspect", ".", "--json"], local);
+  assert.equal(inspection.stderr, "");
+  assert.doesNotMatch(inspection.stdout, /private-marker/);
+  const hints = JSON.parse(inspection.stdout);
+  assert.equal(hints.schemaVersion, "testcapabilities.inspect.v1");
+  assert.ok(packedFiles.includes(`schemas/${hints.schemaVersion}.schema.json`));
+  assert.equal(hints.status, "ambiguous");
+  assert.equal(hints.executableCandidates[0].evidence, "./package.json#bin");
+  assert.equal(hints.authorization, "not_granted");
+  assert.equal(hints.targetEvidence, "not_checked");
+  assert.match(run(binPath, ["inspect", "--help"], local).stdout, /Effect: read_only/);
+  assert.equal(
+    run(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'import { inspectProject } from "test-capabilities"; console.log(JSON.stringify(inspectProject(), null, 2));',
+      ],
+      local,
+    ).stdout,
+    inspection.stdout,
+  );
+  runFailure(binPath, ["inspect", "..", "--json"], /inspect_root_invalid/, local);
+  assert.deepEqual(readdirSync(project), ["package.json"]);
 
   // Use the installed package, with only the Node shim on PATH. The preflight must
   // neither run the target nor rely on optional tools in the developer environment.

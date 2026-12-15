@@ -40,13 +40,54 @@ support. The [generated help](cli-help.generated.md) uses the same flag declarat
   `quantum` and the prediction library, no target proof) and unsupported (including `api-fuzzer`,
   CLI prediction and reserved flags). `sensors` lists prerequisites and both exact Bombadil dialects
   (0.5.0 and 0.8.1); `features` covers config switches and parked prediction.
-- `effect` describes the declared effect, not permission. It is null without execution and
+- `effect` describes the declared effect, not permission. It is null on routes that declare no effect and
   `conditional` when inputs decide it. Read the reason and prerequisites for artifact writes and
   mutation boundaries. A fill can mutate even without submit.
 - `assessment` applies to **all** entries. `configured`, `operational` and `proven` are always
   `not_checked`. No config reads, tool probes, targets or run context. `doctor` is a separate
   preflight that may probe tools. Neither preflight, process exit nor receipts prove a target.
   Stop on unknown outcomes, inspect receipts and post-state, and never retry automatically.
+
+---
+
+## Static project inspection: `test-capabilities inspect [directory] [--json]`
+
+```bash
+test-capabilities inspect . --json
+test-capabilities inspect packages/cli   # narrower scope, human text
+```
+
+Use a trusted CLI and environment outside the project (not a project-local script or `npx`).
+The default root is `.`. Linux with `/proc/self/fd` and a local filesystem is required. A relative
+subdirectory may have an optional `./` prefix and up to eight components, each matching
+`[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`. Absolute paths, traversal, links, skipped names, device
+changes and unreadable roots are refused (`inspect_root_invalid`, exit 1). Do not use this on
+remote mounts. This is not a sandbox against a privileged process changing mounts or the runtime.
+
+Exit 0 means the CLI produced a [v1 report](../../schemas/testcapabilities.inspect.v1.schema.json),
+**not** that a target exists or works. `status` is `no_match`, `hints` or `ambiguous`. Inspect
+`ambiguity` (multiple hints or mixed surfaces) and `gaps` even on success. A missing signal means
+none was reported within scope, not project-wide absence. No target is selected. `nextActions`
+references catalog commands for further consideration, never project-supplied instructions.
+No code, scripts, config or tools are run, no URL is contacted and no run or receipt is written.
+Unknown prior outcome? Stop and inspect receipts and post-state; never retry automatically.
+
+- `projectMarkers`, `executableCandidates`, `webEntrypoints`, `testFrameworks` and `configs`
+  give reasons and confidence **in each signal**: high for a package bin declaration or a
+  `test-capabilities.yaml`/`.yml` filename, medium for a framework dependency or filename,
+  low for an execute bit, conventional main source, web dependency or script key. A bin path
+  is never followed; a `dev` script need not serve HTTP. Framework detection implies no adapter.
+- `evidence` is a locator relative to the selected root, **not a command or literal path**.
+  Only known names and selectors are printed. `./apps/@2/package.json#bin/@1` indicates the
+  second name under `apps` (one-based, sorted by JS string order before exclusions), then the
+  first bin entry in `Object.values` order. Script bodies, arbitrary names and values stay local.
+- The walk considers at most 1,024 entries across 64 directories down to depth four. It drops
+  an over-budget directory listing rather than returning an arbitrary sample. Hidden names,
+  `node_modules`, `vendor`, `dist`, `build`, `target` and `coverage` are ignored. Unsafe names,
+  links, special files and inaccessible entries are skipped. Only single-link regular
+  `package.json` files are read (UTF-8, 32 KiB each, 256 KiB total). A malformed manifest
+  does not prevent sibling hints. Read `counts`, `limits` and `gaps` for truncation and errors;
+  at most 128 hints are returned. Narrow the root to investigate gaps.
 
 ---
 
@@ -574,11 +615,12 @@ Current behavior:
 
 ## Runtime capability summary
 
-These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities` is static only. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
+These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and both `capabilities` and `inspect` are static only. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
 
 | Surface | Status |
 |---------|--------|
 | `capabilities` | implemented |
+| `inspect` | implemented |
 | `doctor` | implemented |
 | `init` | implemented |
 | `demo` | implemented |

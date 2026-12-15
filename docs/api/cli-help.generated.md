@@ -22,6 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
+  inspect [options] [directory]              [supported] Read bounded static project hints under . without running project code
   capabilities [options]                     [supported] List static support, effects and limits without probing
   doctor [options]                           [supported] Run zero-external-dependency package and environment diagnostics
   init [options]                             [supported] Generate a minimal fail-closed test-capabilities.yaml config
@@ -37,6 +38,24 @@ Commands:
   help [command]                             display help for command
 
 Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities inspect`
+
+```text
+Usage: test-capabilities inspect [options] [directory]
+
+[supported] Read bounded static project hints under . without running project
+code
+
+Options:
+  --json      [supported] Print the versioned project inspection report
+  -h, --help  display help for command
+
+  Effect: read_only - Local names, metadata and bounded package.json reads only.
+  Needs: Linux with /proc; . or a safe relative subdirectory without links.
+  Limit: Hints only. No configuration checks, project execution, target proof or permission. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
+  Next: Compare inspect . --json with capabilities --json before selecting a trusted target.
 ```
 
 ## `test-capabilities capabilities`

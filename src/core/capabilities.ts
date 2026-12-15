@@ -15,6 +15,7 @@ export const CAPABILITY_MATRIX = {
   orchestrator: ORCHESTRATOR_CAPABILITY_MATRIX,
   cli: {
     commands: {
+      inspect: getCliCommandStatus("inspect") ?? "unsupported",
       capabilities: getCliCommandStatus("capabilities") ?? "unsupported",
       test: getCliCommandStatus("test") ?? "unsupported",
       doctor: getCliCommandStatus("doctor") ?? "unsupported",

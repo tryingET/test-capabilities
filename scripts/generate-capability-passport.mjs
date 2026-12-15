@@ -56,6 +56,10 @@ function capabilityEntry({
 }
 
 const commandEvidence = {
+  inspect: {
+    tests: ["tests/inspect_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+    commands: ["npm test", "npm run consumer:smoke", "test-capabilities inspect . --json"],
+  },
   capabilities: {
     tests: ["tests/discovery_contract.test.mjs", "scripts/consumer_contract_smoke.mjs"],
     commands: ["npm test", "npm run consumer:smoke", "test-capabilities capabilities --json"],
@@ -172,7 +176,10 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
       supportState: route.support,
       verificationState: status === "implemented" ? "verified" : "contract_only",
       evidence: commandEvidence[command],
-      attachPoints: ["src/core/operations.ts", "src/core/capabilities.ts"],
+      attachPoints:
+        command === "inspect"
+          ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
+          : ["src/core/operations.ts", "src/core/capabilities.ts"],
       ...(parkedNote ? { notes: parkedNote } : {}),
     }),
   );

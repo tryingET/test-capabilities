@@ -26,6 +26,7 @@ import type {
 export type OperationStatus = "implemented" | "unsupported";
 export type CliCommand =
   | "capabilities"
+  | "inspect"
   | "test"
   | "doctor"
   | "demo"

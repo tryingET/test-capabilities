@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const args = process.argv.slice(2);
 if (
   !["capabilities", "doctor", "help"].includes(args[0]) &&
+  !args.includes("inspect") &&
   !args.includes("--help") &&
   !args.includes("-h")
 ) {
@@ -37,6 +38,7 @@ function runtimeModuleUrl(modulePath) {
 
 const {
   VERSION,
+  FrameworkError,
   assertSupportedCliCommand,
   createCliParser,
   executeCliOperation,
@@ -45,6 +47,14 @@ const {
 } = await import(runtimeModuleUrl("index.js"));
 
 const { program, command } = createCliParser(VERSION);
+
+// Commander normally echoes unknown options, which could be hostile directory names.
+command("inspect").configureOutput({
+  writeErr() {
+    const error = new FrameworkError("unsupported_option", "Use inspect [directory] [--json].");
+    exitWithError(error, null, "", { json: args.includes("--json") });
+  },
+});
 
 /** The banner and the spinner are for a person: a machine-readable run never loads them. */
 async function showBanner() {
@@ -494,5 +504,7 @@ command("report").action(async () => {
 });
 
 program.parseAsync(process.argv).catch((error) => {
-  exitWithError(error, null, "Command failed!");
+  exitWithError(error, null, "Command failed!", {
+    json: args[0] === "inspect" && args.includes("--json"),
+  });
 });

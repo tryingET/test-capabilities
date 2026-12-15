@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.inspect.v1.schema.json",
+  "title": "Read-only local project inspection v1 (static hints, not target evidence)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "status",
+    "effect",
+    "authorization",
+    "targetEvidence",
+    "boundary",
+    "limits",
+    "counts",
+    "executableCandidates",
+    "webEntrypoints",
+    "testFrameworks",
+    "configs",
+    "projectMarkers",
+    "ambiguity",
+    "gaps",
+    "nextActions"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "testcapabilities.inspect.v1" },
+    "status": { "enum": ["no_match", "hints", "ambiguous"] },
+    "effect": { "const": "read_only" },
+    "authorization": { "const": "not_granted" },
+    "targetEvidence": { "const": "not_checked" },
+    "boundary": { "$ref": "#/$defs/text" },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["depth", "directories", "entries", "fileBytes", "totalBytes", "hints"],
+      "properties": {
+        "depth": { "const": 4 },
+        "directories": { "const": 64 },
+        "entries": { "const": 1024 },
+        "fileBytes": { "const": 32768 },
+        "totalBytes": { "const": 262144 },
+        "hints": { "const": 128 }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["directories", "entries", "bytes"],
+      "properties": {
+        "directories": { "type": "number", "minimum": 1, "maximum": 64, "multipleOf": 1 },
+        "entries": { "type": "number", "minimum": 0, "maximum": 1024, "multipleOf": 1 },
+        "bytes": { "type": "number", "minimum": 0, "maximum": 262144, "multipleOf": 1 }
+      }
+    },
+    "executableCandidates": { "$ref": "#/$defs/hints" },
+    "webEntrypoints": { "$ref": "#/$defs/hints" },
+    "testFrameworks": { "$ref": "#/$defs/hints" },
+    "configs": { "$ref": "#/$defs/hints" },
+    "projectMarkers": { "$ref": "#/$defs/hints" },
+    "ambiguity": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "mixed_surfaces",
+          "multiple_cli_hints",
+          "multiple_web_hints",
+          "multiple_configs",
+          "multiple_frameworks"
+        ]
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "tree_limit",
+          "byte_limit",
+          "unreadable",
+          "unsafe_entry",
+          "invalid_manifest",
+          "unsafe_declaration",
+          "hint_limit",
+          "no_cli_candidate",
+          "no_web_candidate",
+          "no_test_framework",
+          "no_config"
+        ]
+      }
+    },
+    "nextActions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "reason"],
+        "properties": {
+          "command": { "enum": ["capabilities", "init", "surf", "doctor"] },
+          "reason": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "hints": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["signal", "evidence", "confidence", "reason"],
+        "properties": {
+          "signal": { "$ref": "#/$defs/text" },
+          "evidence": { "type": "string", "pattern": "^\\./[a-zA-Z0-9._/#@-]+$" },
+          "confidence": { "enum": ["low", "medium", "high"] },
+          "reason": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  }
+}

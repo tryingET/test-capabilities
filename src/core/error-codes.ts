@@ -28,6 +28,7 @@ export const CLI_ERROR_CODES = [
   "config_invalid",
   /** `--config` (or the default path) names a file that does not exist */
   "config_not_found",
+  "inspect_root_invalid",
   /** the framework raised an error the registry does not name yet; never a target verdict */
   "unclassified_error",
 ] as const;

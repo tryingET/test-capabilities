@@ -11,6 +11,11 @@ export function declareCli(version: string) {
     .description("Fail-closed testing capability framework")
     .version(version);
   program
+    .command("inspect [directory]")
+    .allowExcessArguments(false)
+    .description("Read bounded static project hints under . without running project code")
+    .option("--json", "Print the versioned project inspection report");
+  program
     .command("capabilities")
     .description("List static support, effects and limits without probing")
     .option("--json", "Print the versioned static capability catalog");

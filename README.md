@@ -65,6 +65,17 @@ proven are all `not_checked`**, even for supported routes. Check `doctor` separa
 inspect actual observations and the run determination for target evidence. Never retry an unknown
 outcome automatically.
 
+For an unfamiliar local project on Linux, use a **trusted installation** outside that project:
+
+```bash
+test-capabilities inspect . --json
+```
+
+This returns `testcapabilities.inspect.v1` hints, not a run. Look at `status`, `ambiguity` and
+`gaps` before using the evidence locations. A declared executable may not exist, and a web hint
+is not an address. The bounded scan reads names, metadata and small `package.json` files only;
+it neither loads project code or config nor probes tools or targets. It grants no permission.
+
 `<command> --help` marks compatibility syntax, including `predict`, `visualize`, `report` and
 `test --autonomous` / `--self-heal`, as unsupported. These fail closed. Surf shares one parser:
 check the action labels (`--file` is for flow; explore ignores `--config`). Neither a parseable flag
@@ -87,7 +98,7 @@ can pass even if the configured executable is missing. Read `preflight.status` (
 This checks local prerequisites only. **It does not run the target, grant permission or verify it.**
 Stop on an uncertain outcome. See `schemas/testcapabilities.doctor-test.v1.schema.json` in the package.
 
-Except for static discovery and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
+Except for static discovery, inspection and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
 That registry owns the supported routes, their input schemas, their executors, and their structured result shapes so the CLI wrapper stays thin.
 For Surf-backed web exploration, the runtime is the upstream [nicobailon/surf-cli](https://github.com/nicobailon/surf-cli) CLI (`surf`, v2.20.0 or later), which carries typed page readiness (`wait.ready`/`page.readiness`), owned-tab extraction (`extract`) and `frame.diagnose` upstream (v2.18.0 needed the `feat/site-independent-mechanisms` branch for them). The supported orchestrator resolves it through `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, probes `surf --version` and `surf --help-full`, and refuses to explore with a build that lacks `wait.ready` or `extract` instead of degrading silently. The retired `surf-go` fork is not supported: `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed with a retirement message. `surf explore` opens its own tab (`tab.new`), gates it with `wait.ready` (login, challenge, not-found, error and timeout states refuse the page with the surf error code), runs explicit browser-state/DOM probes through `js`, extracts same-origin links through `extract` for bounded `--depth` exploration from 1-3, closes the tab, and reports graded user-flow coverage from verified probe counts; empty output, non-JSON output, and probe results without a matching browser-state URL fail closed as unverified coverage. The `SURF_SOCKET` environment variable is passed through to the surf CLI unchanged.
 For Bombadil-backed web exploration, the supported orchestrator resolves the binary through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`.

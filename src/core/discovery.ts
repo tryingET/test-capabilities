@@ -11,6 +11,7 @@ import {
   stop,
 } from "./discovery-guidance.js";
 import type { EffectDeclaration } from "./effects.js";
+import { inspectionText, inspectProject } from "./inspect.js";
 import { CLI_OPERATION_REGISTRY, CLI_ROUTE_MANIFEST } from "./operations/dispatch-manifest.js";
 import type {
   CliCommand,
@@ -148,6 +149,21 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       effect: null,
       flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
     };
+  if (command === "inspect")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: {
+        effect: "read_only",
+        reason: "Local names, metadata and bounded package.json reads only.",
+      },
+      prerequisites: "Linux with /proc; . or a safe relative subdirectory without links.",
+      evidenceLimit: `Hints only. No configuration checks, project execution, target proof or permission. ${stop}`,
+      nextCheck:
+        "Compare inspect . --json with capabilities --json before selecting a trusted target.",
+      flags: parser.options.map((option) => flag(option, "supported")),
+    };
   if (command === "capabilities")
     return {
       ...base,
@@ -265,7 +281,7 @@ function human(catalog: CapabilityDiscovery) {
   for (const route of catalog.routes) {
     const name = route.action ? `${route.command} ${route.action}` : route.command;
     lines.push(`${name} ${label(route)}`);
-    if (route.kind === "operation") lines.push(detail(route));
+    if (route.kind === "operation" || route.command === "inspect") lines.push(detail(route));
   }
   lines.push("", "Sensors:");
   for (const sensor of catalog.sensors) {
@@ -323,6 +339,10 @@ export function createCliParser(version: string) {
   }
   command("capabilities").action((options) => {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
+  });
+  command("inspect").action((directory, options) => {
+    const report = inspectProject(directory);
+    console.log(options.json ? JSON.stringify(report, null, 2) : inspectionText(report));
   });
   return { program, command };
 }
