@@ -525,6 +525,7 @@ export function checkSchemas(root, replacement) {
   const files = [
     "testcapabilities.replacement-validation-request.v1.schema.json",
     "testcapabilities.replacement-validation-result.v1.schema.json",
+    "testcapabilities.capabilities.v1.schema.json",
   ];
   for (const file of files) {
     const schemaPath = path.join(root, "schemas", file);

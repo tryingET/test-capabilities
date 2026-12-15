@@ -450,10 +450,11 @@ async function runDoctorOperation(
   );
 }
 
-/** Doctor resolves binaries, reads package files and asks `surf doctor`; it changes nothing. */
+/** Read-only preflight, not static discovery: optional tool and loopback probes may run. */
 export const DOCTOR_OPERATION_EFFECT: EffectDeclaration = {
   effect: "read_only",
-  reason: "resolves binaries and reads package files; the only command it runs is `surf doctor`",
+  reason:
+    "reads package, config and receipt metadata; may probe Surf, explicit Bombadil and loopback CDP",
 };
 
 export const DOCTOR_OPERATION = {

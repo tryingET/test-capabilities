@@ -3,8 +3,14 @@
   "kind": "capability_passport_projection",
   "repo_name": "test-capabilities",
   "package_version": "0.4.0",
-  "projection_note": "Informational capability projection for this repo. Useful now, but not authoritative task or product state. Candidate future AK model.",
-  "support_state_vocabulary": ["supported", "unsupported", "parked", "library_only"],
+  "projection_note": "Informational capability projection for this repo. Useful now, but not authoritative task or product state. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
+  "support_state_vocabulary": [
+    "supported",
+    "experimental",
+    "unsupported",
+    "parked",
+    "library_only"
+  ],
   "verification_state_vocabulary": ["verified", "contract_only", "present_only", "unverified"],
   "capabilities": [
     {
@@ -40,7 +46,7 @@
       },
       "attach_points": ["src/core/capabilities.ts", "src/core/orchestrator.ts"],
       "activation_requirements": [],
-      "notes": "Supported Bombadil runtime resolves TEST_CAPABILITIES_BOMBADIL_BIN first, then a built source checkout referenced by TEST_CAPABILITIES_BOMBADIL_REPO, then repo-local external/bombadil, then bombadil on PATH, and exposes Bombadil 0.5 browser-test options for headers, trace output, trace reproduction, viewport/instrumentation/permission knobs, and test-external debugger settings."
+      "notes": "Supported Bombadil runtime resolves TEST_CAPABILITIES_BOMBADIL_BIN first, then a built source checkout referenced by TEST_CAPABILITIES_BOMBADIL_REPO, then repo-local external/bombadil, then bombadil on PATH, and accepts only 0.5.0 or 0.8.1 and exposes browser-test options for headers, trace output, trace reproduction, viewport/instrumentation/permission knobs, and test-external debugger settings."
     },
     {
       "id": "agent:cli-tester",
@@ -82,7 +88,7 @@
       "name": "terminal-fuzzer orchestrator agent",
       "surface_kind": "orchestrator-agent",
       "presence_state": "present",
-      "support_state": "supported",
+      "support_state": "experimental",
       "verification_state": "verified",
       "evidence": {
         "tests": ["tests/orchestrator_fail_closed_contract.test.mjs"],
@@ -109,6 +115,20 @@
       ],
       "activation_requirements": [],
       "notes": "Writes dry-run-only JSON healing proposal and in-memory verification artifacts for review or future replay-ledger artifact follow-through, and requires an externally-owned checkpoint ref before apply-mode healing mutates files. Apply mode also exports the run's mutation receipts with --receipt-output and accepts --supersede-receipt to proceed past an in-doubt receipt an operator has inspected; the per-receipt files under receipts.dir are written either way and are what the interlock reads. It does not create checkpoints, emit Replay Fabric milestones, or execute rollback."
+    },
+    {
+      "id": "cli:capabilities",
+      "name": "capabilities command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/discovery_contract.test.mjs", "scripts/consumer_contract_smoke.mjs"],
+        "commands": ["npm test", "npm run consumer:smoke", "test-capabilities capabilities --json"]
+      },
+      "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
+      "activation_requirements": []
     },
     {
       "id": "cli:demo",
@@ -471,7 +491,7 @@
       },
       "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
       "activation_requirements": [],
-      "notes": "Carries out a plan on a capability-restricted runner whose addressable set is the plan's own fields plus, in submit mode only, the one identified submit control; there is no click/press/key path that takes a free selector. Dry-run fill is the default. Submit is not wired to any agent, hook or retry path in this repo and is reachable through the library like every operation; the controls are mutation.allowOrigins in operator config and the runner's construction, not this sentence. One mutation receipt per attempt, written before the click, and a submit-mode receipt for a plan id refuses every later submit of it."
+      "notes": "Carries out a plan on a capability-restricted runner whose addressable set is the plan's own fields plus, in submit mode only, the one identified submit control; there is no click/press/key path that takes a free selector. Default fill mutates even without submit and needs an allowlisted origin. Submit is not wired to any agent, hook or retry path in this repo and is reachable through the library like every operation; the controls are mutation.allowOrigins in operator config and the runner's construction, not this sentence. One mutation receipt per attempt, written before the click, and a submit-mode receipt for a plan id refuses every later submit of it."
     },
     {
       "id": "surf-action:assert",

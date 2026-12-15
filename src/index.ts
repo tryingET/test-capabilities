@@ -151,6 +151,12 @@ export {
   outcomeEvidenceLines,
   worstOutcome,
 } from "./core/determination.js";
+export {
+  CAPABILITIES_SCHEMA_VERSION,
+  type CapabilityDiscovery,
+  createCliParser,
+  discoverCapabilities,
+} from "./core/discovery.js";
 export type {
   AttemptLogEntry,
   EffectAttempt,

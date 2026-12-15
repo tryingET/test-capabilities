@@ -14,6 +14,21 @@ Where schema and runtime support differ, this document calls that out. For low-l
 
 ---
 
+## Static discovery
+
+```typescript
+import { discoverCapabilities, type CapabilityDiscovery } from 'test-capabilities';
+const catalog: CapabilityDiscovery = discoverCapabilities();
+```
+
+The [v1 schema](../../schemas/testcapabilities.capabilities.v1.schema.json) describes the JSON
+shape. `CAPABILITIES_SCHEMA_VERSION` identifies it. `capabilities` is a `CliCommand` but not a
+`CliRoute` for dispatch. No operation envelope, run id or target evidence is created. See the
+[CLI reference](cli.md) for action-specific flag behavior and the `not_checked` assessment.
+`createCliParser(version)` builds a fresh Commander parser for help inspection (for example,
+`command("test").helpInformation()` on its return value). Only static discovery is bound;
+the executable wires the operation handlers. Use `executeCliOperation` for library dispatch.
+
 ## Operation-kernel types
 
 ### `CliRoute`

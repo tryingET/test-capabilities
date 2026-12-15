@@ -2,12 +2,12 @@ import { renderUnsupported } from "../runtime-contract.js";
 import type { OperationStatus } from "./types.js";
 
 const unsupportedTestOptionGuidance =
-  "Use only --config, --target, and --quick until the remaining paths are implemented.";
+  "See test --help for implemented options such as --config, --target and --quick.";
 const unsupportedSurfExploreOptionGuidance =
-  "Use only --url and --depth until the remaining surf explore flags are wired to real runtime behavior.";
+  "See surf --help for explore options such as --url and --depth.";
 
 /**
- * The three surf actions share one commander command, so an option that belongs to another
+ * The four implemented surf actions share one commander command, so an option that belongs to another
  * action has to be refused rather than silently stripped: `--submit` handed to a plan, or
  * `--depth` handed to an apply, is a caller that believes something the run will not do
  * (submit-gate packet §5, "fail closed everywhere").

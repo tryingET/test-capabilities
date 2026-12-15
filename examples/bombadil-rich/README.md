@@ -1,3 +1,10 @@
+---
+summary: "Checkout-only Bombadil 0.8.1 checkbox proof, not a shipped CLI replay capability."
+read_when:
+  - "You need to distinguish the local Bombadil fixture's trace evidence from general replay support."
+type: "how-to"
+---
+
 # Reproduce the checkbox regression
 
 This checkout-only experiment exercises the product's Bombadil adapter, not the

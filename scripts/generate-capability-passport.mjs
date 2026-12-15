@@ -11,13 +11,14 @@ const stdoutMode = process.argv.includes("--stdout");
 const runtimeDistRoot = path.resolve(
   process.env.TEST_CAPABILITIES_DIST_ROOT ?? path.join(repoRoot, "dist"),
 );
-const runtimeCapabilitiesModuleUrl = pathToFileURL(
-  path.join(runtimeDistRoot, "core", "capabilities.js"),
-).href;
+const runtimeCapabilitiesModuleUrl = pathToFileURL(path.join(runtimeDistRoot, "index.js")).href;
 
 let capabilityMatrix;
+let catalog;
 try {
-  ({ CAPABILITY_MATRIX: capabilityMatrix } = await import(runtimeCapabilitiesModuleUrl));
+  const runtime = await import(runtimeCapabilitiesModuleUrl);
+  capabilityMatrix = runtime.CAPABILITY_MATRIX;
+  catalog = runtime.discoverCapabilities();
 } catch (error) {
   throw new Error(
     `Capability passport generation requires built runtime artifacts. Run 'npm run build' first. ${error instanceof Error ? error.message : String(error)}`,
@@ -55,6 +56,10 @@ function capabilityEntry({
 }
 
 const commandEvidence = {
+  capabilities: {
+    tests: ["tests/discovery_contract.test.mjs", "scripts/consumer_contract_smoke.mjs"],
+    commands: ["npm test", "npm run consumer:smoke", "test-capabilities capabilities --json"],
+  },
   demo: {
     tests: [
       "tests/operation_kernel_contract.test.mjs",
@@ -157,13 +162,14 @@ const parkedCommands = {
 
 for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
   const parkedNote = parkedCommands[command];
+  const route = catalog.routes.find((item) => item.command === command && !item.action);
   capabilities.push(
     capabilityEntry({
       id: `cli:${command}`,
       name: `${command} command`,
       surfaceKind: "cli-command",
       presenceState: "present",
-      supportState: parkedNote ? "parked" : status === "implemented" ? "supported" : "unsupported",
+      supportState: route.support,
       verificationState: status === "implemented" ? "verified" : "contract_only",
       evidence: commandEvidence[command],
       attachPoints: ["src/core/operations.ts", "src/core/capabilities.ts"],
@@ -228,7 +234,7 @@ capabilities.push(
 const SUBMIT_GATE_NOTES = {
   plan: "Reads a form in an owned tab and writes a reviewable plan artifact 0600: every field's resolved selector and intended value, the one control that may be clicked (or an explicit ambiguous/none), the form-level buttons that never may, a page fingerprint and an RFC 8785 approval token over the plan's content. Read-only: nothing is typed and nothing is clicked, and a field that resolves to a button is refused with value_via_button_refused before any artifact exists.",
   apply:
-    "Carries out a plan on a capability-restricted runner whose addressable set is the plan's own fields plus, in submit mode only, the one identified submit control; there is no click/press/key path that takes a free selector. Dry-run fill is the default. Submit is not wired to any agent, hook or retry path in this repo and is reachable through the library like every operation; the controls are mutation.allowOrigins in operator config and the runner's construction, not this sentence. One mutation receipt per attempt, written before the click, and a submit-mode receipt for a plan id refuses every later submit of it.",
+    "Carries out a plan on a capability-restricted runner whose addressable set is the plan's own fields plus, in submit mode only, the one identified submit control; there is no click/press/key path that takes a free selector. Default fill mutates even without submit and needs an allowlisted origin. Submit is not wired to any agent, hook or retry path in this repo and is reachable through the library like every operation; the controls are mutation.allowOrigins in operator config and the runner's construction, not this sentence. One mutation receipt per attempt, written before the click, and a submit-mode receipt for a plan id refuses every later submit of it.",
 };
 
 for (const [action, status] of Object.entries(capabilityMatrix.cli.surfActions)) {
@@ -248,7 +254,7 @@ for (const [action, status] of Object.entries(capabilityMatrix.cli.surfActions))
   );
 }
 
-for (const [agent, status] of Object.entries(capabilityMatrix.orchestrator.agents)) {
+for (const { name: agent, implementation: status, support } of catalog.sensors) {
   const bombadilAgent = agent === "bombadil";
   const surfAgent = agent === "surf";
   capabilities.push(
@@ -257,12 +263,7 @@ for (const [agent, status] of Object.entries(capabilityMatrix.orchestrator.agent
       name: `${agent} orchestrator agent`,
       surfaceKind: "orchestrator-agent",
       presenceState: status === "implemented" ? "present" : "absent",
-      supportState:
-        status === "implemented"
-          ? "supported"
-          : bombadilAgent && bombadilPresent
-            ? "parked"
-            : "unsupported",
+      supportState: support,
       verificationState:
         status === "implemented"
           ? "verified"
@@ -321,7 +322,7 @@ for (const [agent, status] of Object.entries(capabilityMatrix.orchestrator.agent
             : [],
       notes:
         status === "implemented" && bombadilAgent
-          ? "Supported Bombadil runtime resolves TEST_CAPABILITIES_BOMBADIL_BIN first, then a built source checkout referenced by TEST_CAPABILITIES_BOMBADIL_REPO, then repo-local external/bombadil, then bombadil on PATH, and exposes Bombadil 0.5 browser-test options for headers, trace output, trace reproduction, viewport/instrumentation/permission knobs, and test-external debugger settings." // ubs:ignore -- prose naming Bombadil's --remote-debugger option, not a debugger statement
+          ? "Supported Bombadil runtime resolves TEST_CAPABILITIES_BOMBADIL_BIN first, then a built source checkout referenced by TEST_CAPABILITIES_BOMBADIL_REPO, then repo-local external/bombadil, then bombadil on PATH, and accepts only 0.5.0 or 0.8.1 and exposes browser-test options for headers, trace output, trace reproduction, viewport/instrumentation/permission knobs, and test-external debugger settings." // ubs:ignore -- prose naming Bombadil's --remote-debugger option, not a debugger statement
           : status === "implemented" && surfAgent
             ? "Supported Surf runtime uses the shared surf explore operation on the nicobailon/surf-cli CLI (v2.20.0 or later; the workstation runs the adopted build with page.read --nodes), resolves TEST_CAPABILITIES_SURF_BIN, surf on PATH, or ~/.local/bin/surf, refuses builds without wait.ready/extract and the retired surf-go env vars, runs in an owned tab gated by wait.ready typed states, verifies explicit browser-state/DOM probes and extract-backed link rows, supports bounded same-origin --depth exploration, and reports graded user-flow coverage from verified probes. Empty output, non-JSON output, refused readiness states, and target URLs without a matching browser-state probe fail closed as unverified coverage."
             : bombadilAgent && bombadilPresent
@@ -499,8 +500,8 @@ const passport = {
   repo_name: packageJson.name,
   package_version: packageJson.version,
   projection_note:
-    "Informational capability projection for this repo. Useful now, but not authoritative task or product state. Candidate future AK model.",
-  support_state_vocabulary: ["supported", "unsupported", "parked", "library_only"],
+    "Informational capability projection for this repo. Useful now, but not authoritative task or product state. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
+  support_state_vocabulary: ["supported", "experimental", "unsupported", "parked", "library_only"],
   verification_state_vocabulary: ["verified", "contract_only", "present_only", "unverified"],
   capabilities: capabilities.sort((left, right) => left.id.localeCompare(right.id)),
 };

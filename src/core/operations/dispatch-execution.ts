@@ -27,7 +27,7 @@ export function assertKnownSurfExecutionRoute(routeRecord: RouteRecord): void {
     throw renderUnsupported(
       "surf action(s)",
       ["(missing action)"],
-      "Specify the implemented 'explore' action.",
+      "Specify an implemented action: see surf --help.",
       "unsupported_surf_action",
     );
   }
@@ -36,7 +36,7 @@ export function assertKnownSurfExecutionRoute(routeRecord: RouteRecord): void {
     throw renderUnsupported(
       "surf action(s)",
       [routeRecord.action],
-      "Implemented surf actions are 'explore', 'plan' and 'apply'.",
+      "Implemented surf actions are 'explore', 'plan', 'apply' and 'flow'.",
       "unsupported_surf_action",
     );
   }
@@ -76,7 +76,7 @@ export function throwUnavailableManifestEntry(manifestEntry: CliRouteManifestEnt
     throw renderUnsupported(
       "surf action(s)",
       [manifestEntry.action],
-      "Implemented surf actions are 'explore', 'plan' and 'apply'.",
+      "Implemented surf actions are 'explore', 'plan', 'apply' and 'flow'.",
       "unsupported_surf_action",
     );
   }

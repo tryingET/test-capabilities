@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { checkConsumerDiscovery } from "./check-consumer-discovery.mjs";
 import { cleanupConsumerArtifact, consumerArtifactInput } from "./prepare-release-artifact.mjs";
 
 const repoRoot = process.cwd();
@@ -185,6 +186,9 @@ try {
     typeConsumer,
     [
       'import { ROOT_CAUSE_FAILURE_CLASSES, createTestCapabilities } from "test-capabilities";',
+      'import { discoverCapabilities, CAPABILITIES_SCHEMA_VERSION, type CapabilityDiscovery } from "test-capabilities";',
+      "const catalog: CapabilityDiscovery = discoverCapabilities();",
+      "const version: typeof CAPABILITIES_SCHEMA_VERSION = catalog.schemaVersion;",
       'import type { IntelligenceConfig, ObservationSemantics, PropagationEdge, PropagationTopology, RootCauseFailureClass, TestCapabilitiesConfig } from "test-capabilities";',
       'if (!ROOT_CAUSE_FAILURE_CLASSES.includes("auth_or_permission")) throw new Error("missing auth root-cause class");',
       'const failureClass: RootCauseFailureClass = "auth_or_permission";',
@@ -302,6 +306,8 @@ try {
     writeFileSync(nodeShimPath, `#!/usr/bin/env sh\nexec "${process.execPath}" "$@"\n`, "utf8");
     chmodSync(nodeShimPath, 0o755);
   }
+
+  checkConsumerDiscovery({ binPath, tempDir, nodeOnlyBin, packedFiles, run, runFailure });
 
   const bombadilConfig = path.join(tempDir, "consumer-bombadil.yaml");
   writeFileSync(

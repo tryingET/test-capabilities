@@ -15,8 +15,38 @@ The CLI is **fail-closed**:
 - unsupported surfaces error clearly
 - missing config or unsupported flags do not silently degrade into placeholder behavior
 
-The shipped verbs are owned by a typed **operation registry** (`CLI_OPERATION_REGISTRY`).
-The `bin/test-capabilities` wrapper is now a thin adapter over that kernel: it parses flags, dispatches through `executeCliOperation(...)`, and renders the structured result.
+## Static discovery: `test-capabilities capabilities`
+
+```bash
+test-capabilities capabilities          # human guide with effects, limits and next checks
+test-capabilities capabilities --json   # static catalog, not a run
+test-capabilities test --help           # includes compatibility flags marked unsupported
+test-capabilities surf --help           # labels each flag by action
+```
+
+The CLI and `discoverCapabilities()` return the same [v1 catalog](../../schemas/testcapabilities.capabilities.v1.schema.json).
+`schemaVersion` is `testcapabilities.capabilities.v1`. The manifest supplies routes, the operation
+registry supplies schemas and declared effects, and the capability matrix supplies agent and option
+support. The [generated help](cli-help.generated.md) uses the same flag declarations as JSON.
+
+- `routes` has a `kind` for each operation, static command, group or compatibility route. Only
+  `operation` has an `operationId` for the typed **operation registry** (`CLI_OPERATION_REGISTRY`)
+  and `executeCliOperation(...)`. `implementation` describes the runtime path, not its suitability.
+- `globalFlags` covers help and version. Per-route `flags` include aliases in `syntax` and a
+  `behavior`: `handled`, `refused` or `ignored`. Check the **action** for Surf: `--file` is handled
+  by flow but refused by explore; explore ignores `--config`. Compatibility actions refuse as a
+  whole. `handled` does not bypass input checks, receipt locks or authorization.
+- `support` distinguishes supported, experimental (bounded `terminal-fuzzer`), parked (runnable
+  `quantum` and the prediction library, no target proof) and unsupported (including `api-fuzzer`,
+  CLI prediction and reserved flags). `sensors` lists prerequisites and both exact Bombadil dialects
+  (0.5.0 and 0.8.1); `features` covers config switches and parked prediction.
+- `effect` describes the declared effect, not permission. It is null without execution and
+  `conditional` when inputs decide it. Read the reason and prerequisites for artifact writes and
+  mutation boundaries. A fill can mutate even without submit.
+- `assessment` applies to **all** entries. `configured`, `operational` and `proven` are always
+  `not_checked`. No config reads, tool probes, targets or run context. `doctor` is a separate
+  preflight that may probe tools. Neither preflight, process exit nor receipts prove a target.
+  Stop on unknown outcomes, inspect receipts and post-state, and never retry automatically.
 
 ---
 
@@ -44,8 +74,8 @@ This registry currently owns the shipped verbs:
 - `init`
 - `demo`
 - `test`
-- `surf explore`
-- `quantum`
+- `surf explore`, `surf plan`, `surf apply`, `surf flow`
+- `quantum` (parked)
 - `heal`
 - `replacement-validation`
 
@@ -138,13 +168,14 @@ Supported options:
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--config <file>` | Path to `test-capabilities.yaml` | `test-capabilities.yaml` |
-| `--target <url-or-path>` | Override one target. Non-URLs map to `targets.cli`. URLs map to `targets.web` and are only accepted when a real web consumer is enabled for the run (currently: `quantum.enabled: true` or an enabled `bombadil` or `surf` agent). | none |
-| `--quick` | Disable quantum and prediction overlays for a deterministic smoke run | `false` |
+| `--target <url-or-path>` | Override one target. Non-URLs map to `targets.cli`. URLs map to `targets.web` and are only accepted for an enabled `bombadil` or `surf` agent or for simulation (`quantum.enabled: true`, no target contact). | none |
+| `--quick` | Disable quantum and prediction overlays; enabled sensors still run | `false` |
+| `--supersede-receipt <receipt_id>` | Explicit operator decision only after inspection, never an automatic retry | unset |
 | `--json` | Print the full machine-readable operation envelope for agents/CI instead of the banner and human summary | `false` |
 
 Important:
 - `--json` emits the same `TestOperationResultEnvelope` returned by `executeCliOperation({ command: 'test' }, input)`, including `operationId`, normalized `input`, `effectiveConfig`, `summary`, and the full orchestrator `result`
-- the current supported orchestrator agents are `bombadil`, `surf`, and `cli-tester`
+- the supported orchestrator agents are `bombadil`, `surf`, and `cli-tester`; `terminal-fuzzer` is experimental and `api-fuzzer` unsupported
 - a URL `--target` does **not** replace `targets.cli` when `cli-tester` is still enabled for the run
 - `test --quick --target https://...` still works when an enabled `bombadil` or `surf` agent is the active web consumer
 - Bombadil resolution order is `TEST_CAPABILITIES_BOMBADIL_BIN`, then a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, then repo-local `external/bombadil`, then `bombadil` on `PATH`
@@ -296,7 +327,7 @@ The probe reads a top-document form over the DevTools endpoint (`TEST_CAPABILITI
 Carry out a plan. Filling is the default and clicks nothing; submitting needs the gate.
 
 ```bash
-# dry run: set the plan's values, read them back, click nothing
+# fill only: mutates the allowlisted page, reads values back, clicks nothing
 test-capabilities surf apply --plan plan.json --config test-capabilities.yaml
 
 # submit: the origin must be allowlisted and the token must match the plan's content
@@ -315,7 +346,7 @@ test-capabilities surf apply --plan plan.json --submit \
 | `--config <file>` | Config holding `mutation.allowOrigins`, `receipts.dir` and `surf.submit.*` |
 | `--json` | Print the operation envelope |
 
-In submit mode the refusals are ordered, and all of them happen before a tab is opened: the world (`submit_origin_not_allowed`), the intent (`submit_gate_closed`, `submit_plan_mismatch`), at-most-once (`submit_already_attempted`, keyed on submit-mode receipts only, so a fill dry run never blocks the submit of its own plan) and identification (`plan_submit_ambiguous`, `plan_submit_missing`). After that the page must still match the plan's fingerprint (`plan_stale`), every value must read back (`field_readback_mismatch`), the page must not move on its own (`fill_side_effect_observed`), and the control must be enabled, unique and still in the fields' form (`submit_control_disabled`, `submit_control_changed`).
+In submit mode the refusals are ordered, and all of them happen before a tab is opened: the world (`submit_origin_not_allowed`), the intent (`submit_gate_closed`, `submit_plan_mismatch`), at-most-once (`submit_already_attempted`, keyed on submit-mode receipts only, so a fill-only run never blocks the submit of its own plan) and identification (`plan_submit_ambiguous`, `plan_submit_missing`). After that the page must still match the plan's fingerprint (`plan_stale`), every value must read back (`field_readback_mismatch`), the page must not move on its own (`fill_side_effect_observed`), and the control must be enabled, unique and still in the fields' form (`submit_control_disabled`, `submit_control_changed`).
 
 A fill needs the origin declared too: a fill is a bounded mutation, not a safe one, and the kernel ledger gates every mutating step whose subject is a web origin (`mutation_origin_not_allowed`). Every origin the plan acts on has to be named: the page's, the origin the page landed on (a redirect to another origin, such as http to https, is another world), and for a form in a frame, the frame's and the origin the frame landed on. The refusal says which one is missing. A landing is the plan's fingerprint URL, which apply checks against the live page, and the plan schema refuses a landing that differs from it, or a frame origin that is not its URL's.
 
@@ -479,10 +510,11 @@ Current behavior:
 
 ## Runtime capability summary
 
-These route statuses are mirrored by the exported operation registry / route manifest so docs, CLI dispatch, and contract tests share one source of truth. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
+These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities` is static only. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
 
 | Surface | Status |
 |---------|--------|
+| `capabilities` | implemented |
 | `doctor` | implemented |
 | `init` | implemented |
 | `demo` | implemented |

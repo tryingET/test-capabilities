@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.capabilities.v1.schema.json",
+  "title": "Static testing capabilities v1 (not runtime or target proof)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "assessment",
+    "boundary",
+    "globalFlags",
+    "routes",
+    "sensors",
+    "features"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "testcapabilities.capabilities.v1" },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["configured", "operational", "proven"],
+      "properties": {
+        "configured": { "const": "not_checked" },
+        "operational": { "const": "not_checked" },
+        "proven": { "const": "not_checked" }
+      }
+    },
+    "boundary": { "$ref": "#/$defs/text" },
+    "globalFlags": { "$ref": "#/$defs/flags" },
+    "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
+    "sensors": { "type": "array", "items": { "$ref": "#/$defs/sensor" } },
+    "features": { "type": "array", "items": { "$ref": "#/$defs/feature" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "implementation": { "enum": ["implemented", "unsupported"] },
+    "support": { "enum": ["supported", "experimental", "parked", "unsupported"] },
+    "effect": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["effect", "reason"],
+      "properties": {
+        "effect": { "enum": ["read_only", "mutating", "conditional"] },
+        "scope": { "enum": ["target", "workspace", "browser_session"] },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "syntax", "description", "support", "behavior"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "syntax": { "$ref": "#/$defs/text" },
+          "description": { "$ref": "#/$defs/text" },
+          "support": { "$ref": "#/$defs/support" },
+          "behavior": { "enum": ["handled", "refused", "ignored"] }
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "action",
+        "kind",
+        "operationId",
+        "implementation",
+        "support",
+        "description",
+        "effect",
+        "prerequisites",
+        "evidenceLimit",
+        "nextCheck",
+        "flags"
+      ],
+      "properties": {
+        "command": { "$ref": "#/$defs/text" },
+        "action": { "type": ["string", "null"] },
+        "kind": { "enum": ["static", "operation", "group", "compatibility"] },
+        "operationId": { "type": ["string", "null"] },
+        "implementation": { "$ref": "#/$defs/implementation" },
+        "support": { "$ref": "#/$defs/support" },
+        "description": { "$ref": "#/$defs/text" },
+        "effect": { "$ref": "#/$defs/effect" },
+        "prerequisites": { "$ref": "#/$defs/text" },
+        "evidenceLimit": { "$ref": "#/$defs/text" },
+        "nextCheck": { "$ref": "#/$defs/text" },
+        "flags": { "$ref": "#/$defs/flags" }
+      }
+    },
+    "sensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "implementation",
+        "support",
+        "effect",
+        "prerequisites",
+        "evidenceLimit",
+        "nextCheck",
+        "dialects"
+      ],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "implementation": { "$ref": "#/$defs/implementation" },
+        "support": { "$ref": "#/$defs/support" },
+        "effect": { "$ref": "#/$defs/effect" },
+        "prerequisites": { "$ref": "#/$defs/text" },
+        "evidenceLimit": { "$ref": "#/$defs/text" },
+        "nextCheck": { "$ref": "#/$defs/text" },
+        "dialects": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "0.5.0": { "$ref": "#/$defs/text" },
+            "0.8.1": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "support", "evidenceLimit"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "support": { "$ref": "#/$defs/support" },
+        "evidenceLimit": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

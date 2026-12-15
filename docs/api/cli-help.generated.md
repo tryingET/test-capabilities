@@ -22,18 +22,38 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
-  doctor [options]                           Run zero-external-dependency package and environment diagnostics
-  init [options]                             Generate a minimal fail-closed test-capabilities.yaml config
-  demo [options]                             Run the built-in zero-external-dependency demo fixture
-  test [options]                             Run capability-backed testing suite
-  surf [options] <action>                    Advanced browser testing with surf-cli
-  predict [options]                          Predict potential failures using ML
-  quantum [options]                          Run quantum test simulation
-  heal [options]                             Analyze and fix broken tests
-  replacement-validation [options] <action>  Plan dependency replacement validation from an explicit dep-surgeon request
-  visualize [options]                        Generate interactive test visualization
-  report [options]                           Generate comprehensive test report
+  capabilities [options]                     [supported] List static support, effects and limits without probing
+  doctor [options]                           [supported] Run zero-external-dependency package and environment diagnostics
+  init [options]                             [supported] Generate a minimal fail-closed test-capabilities.yaml config
+  demo [options]                             [supported] Run the built-in zero-external-dependency demo fixture
+  test [options]                             [supported] Run capability-backed testing suite
+  surf [options] <action>                    [supported] Browser actions in an owned tab; see surf --help
+  predict [options]                          [unsupported compatibility] Prediction is not implemented
+  quantum [options]                          [parked] Local simulation only; no target evidence
+  heal [options]                             [supported] Propose selector repairs or apply with a checkpoint
+  replacement-validation [options] <action>  [supported] Plan dependency replacement validation from an explicit dep-surgeon request
+  visualize [options]                        [unsupported compatibility] Visualization is not implemented
+  report [options]                           [unsupported compatibility] Report generation is not implemented
   help [command]                             display help for command
+
+Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities capabilities`
+
+```text
+Usage: test-capabilities capabilities [options]
+
+[supported] List static support, effects and limits without probing
+
+Options:
+  --json      [supported] Print the versioned static capability catalog
+  -h, --help  display help for command
+
+  Effect: read_only - Prints static metadata only.
+  Needs: Installed package and Node only.
+  Limit: Static support only. No configuration, runtime or target checks. Neither proof nor permission. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
+  Next: See <command> --help for syntax.
 ```
 
 ## `test-capabilities test`
@@ -41,27 +61,37 @@ Commands:
 ```text
 Usage: test-capabilities test [options]
 
-Run capability-backed testing suite
+[supported] Run capability-backed testing suite
 
 Options:
-  -t, --target <target>             CLI command/path target, or a URL when a
-                                    real web consumer is enabled (currently:
-                                    quantum or an enabled bombadil/surf agent)
-  -c, --config <file>               Configuration file (default:
+  -t, --target <target>             [supported] CLI command/path or URL for
+                                    enabled bombadil/surf; parked quantum
+                                    accepts a URL but never tests it
+  -c, --config <file>               [supported] Configuration file (default:
                                     "test-capabilities.yaml")
-  -a, --autonomous                  Enable full autonomous mode
-  --self-heal                       Enable self-healing tests
-  --supersede-receipt <receipt_id>  Proceed past an in-doubt mutation receipt
-                                    you have inspected; the new receipt records
-                                    which one it supersedes
-  --predict                         Enable failure prediction
-  --quick                           Quick sanity check mode
-  --fail-threshold <level>          Fail threshold (low|medium|high|critical)
-  --upload-artifacts                Upload artifacts to cloud
-  --report <dir>                    Report output directory
-  --json                            Print the full machine-readable operation
-                                    envelope
+  -a, --autonomous                  [unsupported compatibility] Autonomous mode
+  --self-heal                       [unsupported compatibility] Self-healing
+  --supersede-receipt <receipt_id>  [supported] Explicit operator override only
+                                    after inspection; never retry an unknown
+                                    outcome automatically
+  --predict                         [unsupported compatibility] Failure
+                                    prediction
+  --quick                           [supported] Disable quantum and prediction
+                                    overlays; enabled sensors still run
+  --fail-threshold <level>          [unsupported compatibility] Fail threshold
+                                    (low|medium|high|critical)
+  --upload-artifacts                [unsupported compatibility] Cloud artifact
+                                    upload
+  --report <dir>                    [unsupported compatibility] Report output
+                                    directory
+  --json                            [supported] Print the full machine-readable
+                                    operation envelope
   -h, --help                        display help for command
+
+  Effect: conditional - Worst enabled sensor effect: read_only or mutating (target); check config and receipts.
+  Needs: Valid config with enabled sensors, their targets and authority for each effect.
+  Limit: Check the determination, subject and observed evidence, not just exit or receipts.
+  Next: Inspect doctor --config <file> --json for preflight only; it may probe tools.
 ```
 
 ## `test-capabilities doctor`
@@ -69,15 +99,20 @@ Options:
 ```text
 Usage: test-capabilities doctor [options]
 
-Run zero-external-dependency package and environment diagnostics
+[supported] Run zero-external-dependency package and environment diagnostics
 
 Options:
-  -c, --config <file>    Validate a config and inspect its effective mutation
-                         receipt store
-  -t, --target <target>  Resolve a CLI command/path or validate a web URL
-                         without executing it
-  --json                 Print machine-readable diagnostics
+  -c, --config <file>    [supported] Validate a config and inspect its
+                         effective mutation receipt store
+  -t, --target <target>  [supported] Resolve a CLI command/path or validate a
+                         web URL without executing it
+  --json                 [supported] Print machine-readable diagnostics
   -h, --help             display help for command
+
+  Effect: read_only - reads package, config and receipt metadata; may probe Surf, explicit Bombadil and loopback CDP
+  Needs: Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe.
+  Limit: Preflight only; missing optional tools may only warn. No target execution or permission.
+  Next: Inspect individual checks and the effective receipt store before selecting a sensor.
 ```
 
 ## `test-capabilities demo`
@@ -85,11 +120,16 @@ Options:
 ```text
 Usage: test-capabilities demo [options]
 
-Run the built-in zero-external-dependency demo fixture
+[supported] Run the built-in zero-external-dependency demo fixture
 
 Options:
-  --json      Print machine-readable demo results
+  --json      [supported] Print machine-readable demo results
   -h, --help  display help for command
+
+  Effect: read_only - runs the packaged cli-tester fixture; spawns the demo CLI with --help only
+  Needs: Node and the packaged fixture.
+  Limit: Only the bundled CLI smoke, not your target.
+  Next: Inspect demo --json observations for the fixture subject.
 ```
 
 ## `test-capabilities init`
@@ -97,17 +137,23 @@ Options:
 ```text
 Usage: test-capabilities init [options]
 
-Generate a minimal fail-closed test-capabilities.yaml config
+[supported] Generate a minimal fail-closed test-capabilities.yaml config
 
 Options:
-  -o, --output <file>     Config file to write (default:
+  -o, --output <file>     [supported] Config file to write (default:
                           "test-capabilities.yaml")
-  -t, --target <command>  CLI command/path for the generated cli-tester target
-                          (default: "node")
-  --force                 Overwrite an existing output file
-  --print                 Print the generated YAML instead of writing a file
-  --json                  Print a machine-readable init envelope
+  -t, --target <command>  [supported] CLI command/path for the generated
+                          cli-tester target (default: "node")
+  --force                 [supported] Overwrite an existing output file
+  --print                 [supported] Print the generated YAML instead of
+                          writing a file
+  --json                  [supported] Print a machine-readable init envelope
   -h, --help              display help for command
+
+  Effect: conditional - Writes workspace config unless --print (read_only).
+  Needs: Writable output unless --print; overwrites require --force.
+  Limit: A template does not validate or run a target.
+  Next: Preview with init --print and inspect the CLI target.
 ```
 
 ## `test-capabilities surf`
@@ -115,84 +161,111 @@ Options:
 ```text
 Usage: test-capabilities surf [options] <action>
 
-Advanced browser testing with surf-cli
+[supported] Browser actions in an owned tab; see surf --help
 
 Arguments:
-  action                       Action: explore | plan | apply | flow
-                               (implemented) | assert | compare | replay
+  action                       See action support below
 
 Options:
-  -u, --url <url>              Target URL
-  --depth <n>                  Explore same-origin links to bounded depth 1-3
-                               with graded probe coverage
-  --ready-selector <css>       surf explore: a visible CSS selector the
-                               readiness gate waits for; a selector it cannot
-                               reach is diagnosed against the page's frames
-  --frame-hint <kind=value>    surf explore: 'urlPrefix=<prefix>' or
+  -u, --url <url>              [explore/plan] Target URL
+  --depth <n>                  [explore] Explore same-origin links to bounded
+                               depth 1-3 with graded probe coverage
+  --ready-selector <css>       [explore] surf explore: a visible CSS selector
+                               the readiness gate waits for; a selector it
+                               cannot reach is diagnosed against the page's
+                               frames
+  --frame-hint <kind=value>    [explore] surf explore: 'urlPrefix=<prefix>' or
                                'selector=<css>' asserting which frame the
                                --ready-selector target lives in; the only way
                                to confirm a frame boundary
-  --frame-probe                surf explore: with --ready-selector and no
-                               --frame-hint, look for the selector inside each
-                               top-level candidate frame (frame.switch,
-                               wait.element, frame.main); one hit with every
-                               candidate answering confirms the frame
-  --a11y-snapshot [mode]       surf explore: attach the read-only accessibility
-                               observation channel (Chromium's accessibility
-                               tree of the owned tab over the loopback CDP
-                               endpoint); 'optional' (default) records an
-                               unavailable channel and continues, 'required'
-                               fails the page
-  --field <locator=value>      surf plan: a field to fill, as
+  --frame-probe                [explore] surf explore: with --ready-selector
+                               and no --frame-hint, look for the selector
+                               inside each top-level candidate frame
+                               (frame.switch, wait.element, frame.main); one
+                               hit with every candidate answering confirms the
+                               frame
+  --a11y-snapshot [mode]       [explore] surf explore: attach the read-only
+                               accessibility observation channel (Chromium's
+                               accessibility tree of the owned tab over the
+                               loopback CDP endpoint); 'optional' (default)
+                               records an unavailable channel and continues,
+                               'required' fails the page
+  --field <locator=value>      [plan] surf plan: a field to fill, as
                                '<label|selector|name>:<locator>=<value>'; label
                                and name also search open shadow roots, a
                                selector enters one as 'host >>> field' (closed
                                roots cannot be read); repeatable (default: [])
-  --submit-text <text>         surf plan: narrow the submit candidates by
-                               visible button text
-  --submit-selector <css>      surf plan: narrow the submit candidates by CSS
-                               selector; 'host >>> button' enters an open
-                               shadow root
-  --frame <url>                surf plan: address one frame by exact HTTP(S)
-                               origin+path, ignoring query and fragment;
-                               ambiguous matches refuse. Apply pins that frame
-                               and its full per-run URL over DevTools; its
-                               origin must be allowlisted
-  --out <file>                 surf plan: write the reviewable plan artifact
-                               here (mode 0600)
-  --plan <file>                surf apply: the plan artifact to carry out
-  --submit                     surf apply/flow: open the submit gate; needs
-                               --confirm-plan (apply) or --confirm-flow (flow)
-                               and an allowlisted origin
-  --confirm-plan <token>       surf apply: the approval token printed by surf
-                               plan
-  --until-url-prefix <prefix>  surf apply: post-condition, the URL starts with
-                               this
-  --until-text <text>          surf apply: post-condition, the page contains
-                               this text
-  --receipt-out <file>         surf apply: export this run's mutation receipts
-                               as one JSON
-  -c, --config <file>          surf plan/apply: config file holding
-                               mutation.allowOrigins, receipts.dir and
-                               surf.submit.* (default:
+  --submit-text <text>         [plan] surf plan: narrow the submit candidates
+                               by visible button text
+  --submit-selector <css>      [plan] surf plan: narrow the submit candidates
+                               by CSS selector; 'host >>> button' enters an
+                               open shadow root
+  --frame <url>                [plan] surf plan: address one frame by exact
+                               HTTP(S) origin+path, ignoring query and
+                               fragment; ambiguous matches refuse. Apply pins
+                               that frame and its full per-run URL over
+                               DevTools; its origin must be allowlisted
+  --out <file>                 [plan] surf plan: write the reviewable plan
+                               artifact here (mode 0600)
+  --plan <file>                [apply] surf apply: the plan artifact to carry
+                               out
+  --submit                     [apply/flow] surf apply/flow: open the submit
+                               gate; needs --confirm-plan (apply) or
+                               --confirm-flow (flow) and an allowlisted origin
+  --confirm-plan <token>       [apply] surf apply: the approval token printed
+                               by surf plan
+  --until-url-prefix <prefix>  [apply] surf apply: post-condition, the URL
+                               starts with this
+  --until-text <text>          [apply] surf apply: post-condition, the page
+                               contains this text
+  --receipt-out <file>         [apply/flow] surf apply/flow: export this run's
+                               mutation receipts as one JSON
+  -c, --config <file>          [plan/apply/flow] Config for plan/apply/flow;
+                               ignored by explore (default:
                                "test-capabilities.yaml")
-  --record                     Reserved surf explore flag; currently fails
-                               until implemented
-  --validate                   Reserved surf explore flag; currently fails
-                               until implemented
-  --baseline <dir>             Reserved surf explore flag; currently fails
-                               until implemented
-  --ai-diff                    Reserved surf explore flag; currently fails
-                               until implemented
-  -f, --file <path>            surf flow: the flow file (JSON or YAML) - start
-                               URL and steps: wait, assert, fill, select,
+  --record                     [unsupported compatibility] Reserved flag; fails
+                               closed
+  --validate                   [unsupported compatibility] Reserved flag; fails
+                               closed
+  --baseline <dir>             [unsupported compatibility] Reserved flag; fails
+                               closed
+  --ai-diff                    [unsupported compatibility] Reserved flag; fails
+                               closed
+  -f, --file <path>            [flow] surf flow: the flow file (JSON or YAML) -
+                               start URL and steps: wait, assert, fill, select,
                                check, uncheck, click, press
-  --confirm-flow <token>       surf flow: the approval token a flow run prints;
-                               with --submit it authorizes the flow's declared
-                               submit steps
-  --json                       Print the full machine-readable operation
-                               envelope
+  --confirm-flow <token>       [flow] surf flow: the approval token a flow run
+                               prints; with --submit it authorizes the flow's
+                               declared submit steps
+  --json                       [explore/plan/apply/flow] Print the full
+                               machine-readable operation envelope
   -h, --help                   display help for command
+
+Actions (flag labels name applicable actions):
+  explore [supported]
+  Effect: read_only/browser_session - opens a tab it owns, reads the page and closes the tab; no step changes the target
+  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension; --url. Optional a11y snapshot needs loopback CDP.
+  Limit: Graded user-flow probes only; process exit alone cannot verify a page.
+  Next: Check doctor --json for Surf, then inspect URL-bound probe evidence from an authorized run.
+  plan [supported]
+  Effect: read_only/browser_session - opens a tab it owns, reads the form's fields and buttons, and closes the tab
+  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension; --url, --field and --out (private plan file); --frame needs CDP.
+  Limit: Reads the form and writes a plan; neither fill nor submit nor permission.
+  Next: Inspect fields, origins, fingerprint and submit control before deciding on apply.
+  apply [supported]
+  Effect: mutating/target - Fills even without --submit; may click with approval.
+  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension; --plan, mutation.allowOrigins even for fills, receipts; frame plans need CDP. Submit needs --submit and --confirm-plan.
+  Limit: Filling mutates even without submit. A click receipt alone cannot establish the post-condition.
+  Next: Inspect plan, origins and post-condition. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
+  flow [supported]
+  Effect: mutating/target - runs a flow's steps in a tab it owns: reads, and acts through receipted steps checked on their element before input
+  Needs: External surf-cli (2.20.0+, wait.ready and extract), browser and extension, loopback CDP and --file. Acts need mutation.allowOrigins and receipts; submits need --submit and --confirm-flow.
+  Limit: Can act before stopping at a submit. Inspect step outcomes and expected post-conditions.
+  Next: Inspect steps and origins before execution. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
+  assert [unsupported compatibility]
+  compare [unsupported compatibility]
+  replay [unsupported compatibility]
+Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
 ```
 
 ## `test-capabilities quantum`
@@ -200,13 +273,18 @@ Options:
 ```text
 Usage: test-capabilities quantum [options]
 
-Run quantum test simulation
+[parked] Local simulation only; no target evidence
 
 Options:
-  -t, --target <url>  Target URL
-  -b, --branches <n>  Positive integer branch count (default: "100")
-  --collapse          Collapse results to significant findings
+  -t, --target <url>  [parked] Target URL
+  -b, --branches <n>  [parked] Positive integer branch count (default: "100")
+  --collapse          [parked] Collapse results to significant findings
   -h, --help          display help for command
+
+  Effect: read_only - parked; produces no target evidence
+  Needs: --target URL as simulation input; positive integer --branches.
+  Limit: Parked: no target contact, target evidence or verdict input.
+  Next: Choose a supported sensor for actual testing.
 ```
 
 ## `test-capabilities heal`
@@ -214,32 +292,39 @@ Options:
 ```text
 Usage: test-capabilities heal [options]
 
-Analyze and fix broken tests
+[supported] Propose selector repairs or apply with a checkpoint
 
 Options:
-  -d, --dir <path>                  Tests directory (default: "./tests")
-  --dry-run                         Show what would be fixed
-  --proposal-output <file>          Write a dry-run healing proposal artifact
-                                    as JSON for review or replay-ledger
-                                    follow-through
-  --verification-output <file>      Write a dry-run healing verification
-                                    artifact as JSON after checking proposals
-                                    in memory
-  --proposal-input <file>           Apply proposals from a previously emitted
-                                    healing proposal artifact; requires
-                                    --checkpoint-ref
-  --checkpoint-ref <ref>            External checkpoint identity required
-                                    before applying healing proposals
-  --findings-input <file>           Read diagnostic findings JSON so proposals
-                                    can cite triggeringFindingId evidence
-  --receipt-output <file>           Apply mode only: export this run's mutation
-                                    receipts as one JSON artifact (the
-                                    per-receipt files under receipts.dir are
-                                    written either way)
-  --supersede-receipt <receipt_id>  Apply mode only: proceed past an in-doubt
-                                    receipt you have inspected; the new receipt
-                                    records which one it supersedes
+  -d, --dir <path>                  [supported] Tests directory (default:
+                                    "./tests")
+  --dry-run                         [supported] Show what would be fixed
+  --proposal-output <file>          [supported] Write a dry-run healing
+                                    proposal artifact as JSON for review or
+                                    replay-ledger follow-through
+  --verification-output <file>      [supported] Write a dry-run healing
+                                    verification artifact as JSON after
+                                    checking proposals in memory
+  --proposal-input <file>           [supported] Apply proposals from a
+                                    previously emitted healing proposal
+                                    artifact; requires --checkpoint-ref
+  --checkpoint-ref <ref>            [supported] External checkpoint identity
+                                    required before applying healing proposals
+  --findings-input <file>           [supported] Read diagnostic findings JSON
+                                    so proposals can cite triggeringFindingId
+                                    evidence
+  --receipt-output <file>           [supported] Apply mode only: export this
+                                    run's mutation receipts as one JSON
+                                    artifact (the per-receipt files under
+                                    receipts.dir are written either way)
+  --supersede-receipt <receipt_id>  [supported] Apply only: explicit operator
+                                    override after inspection; never retry an
+                                    unknown outcome automatically
   -h, --help                        display help for command
+
+  Effect: conditional - Mutates workspace test files unless --dry-run (read_only analysis; optional artifact writes).
+  Needs: Test files; apply needs an external --checkpoint-ref. Dry run may export artifacts.
+  Limit: Heuristic selector repairs are not proof that tests pass.
+  Next: Inspect heal --dry-run proposals before any authorized apply.
 ```
 
 ## `test-capabilities replacement-validation`
@@ -247,18 +332,26 @@ Options:
 ```text
 Usage: test-capabilities replacement-validation [options] <action>
 
-Plan dependency replacement validation from an explicit dep-surgeon request
+[supported] Plan dependency replacement validation from an explicit dep-surgeon
+request
 
 Arguments:
-  action            Action: plan
+  action            Only plan; does not execute selected commands
 
 Options:
-  --request <file>  testcapabilities.replacement-validation-request.v1 JSON
+  --request <file>  [supported]
+                    testcapabilities.replacement-validation-request.v1 JSON
                     file
-  --out <file>      Write testcapabilities.replacement-validation-result.v1
-                    JSON
-  --json            Print machine-readable validation planning envelope
+  --out <file>      [supported] Write
+                    testcapabilities.replacement-validation-result.v1 JSON
+  --json            [supported] Print machine-readable validation planning
+                    envelope
   -h, --help        display help for command
+
+  Effect: conditional - Reads request; --out writes a workspace file.
+  Needs: plan --request <file> (replacement-validation-request.v1).
+  Limit: A plan only; no selected command runs.
+  Next: Inspect the selected commands and non-authorizations.
 ```
 
 ## `test-capabilities predict`
@@ -266,13 +359,19 @@ Options:
 ```text
 Usage: test-capabilities predict [options]
 
-Predict potential failures using ML
+[unsupported compatibility] Prediction is not implemented
 
 Options:
-  -t, --target <url>  Target URL
-  --history <dir>     Historical test data directory
-  --horizon <hours>   Prediction horizon in hours (default: "24")
+  -t, --target <url>  [unsupported compatibility] Target URL
+  --history <dir>     [unsupported compatibility] Historical test data
+                      directory
+  --horizon <hours>   [unsupported compatibility] Prediction horizon in hours
+                      (default: "24")
   -h, --help          display help for command
+
+  Needs: Compatibility syntax only; invocation fails closed.
+  Limit: No implementation or evidence.
+  Next: Choose a supported route from capabilities.
 ```
 
 ## `test-capabilities visualize`
@@ -280,13 +379,19 @@ Options:
 ```text
 Usage: test-capabilities visualize [options]
 
-Generate interactive test visualization
+[unsupported compatibility] Visualization is not implemented
 
 Options:
-  -o, --output <file>  Output HTML file (default: "test-capabilities-viz.html")
-  --real-time          Enable real-time updates
-  --port <n>           Port for real-time dashboard (default: "3001")
+  -o, --output <file>  [unsupported compatibility] Output HTML file (default:
+                       "test-capabilities-viz.html")
+  --real-time          [unsupported compatibility] Real-time updates
+  --port <n>           [unsupported compatibility] Port for real-time dashboard
+                       (default: "3001")
   -h, --help           display help for command
+
+  Needs: Compatibility syntax only; invocation fails closed.
+  Limit: No implementation or evidence.
+  Next: Choose a supported route from capabilities.
 ```
 
 ## `test-capabilities report`
@@ -294,12 +399,19 @@ Options:
 ```text
 Usage: test-capabilities report [options]
 
-Generate comprehensive test report
+[unsupported compatibility] Report generation is not implemented
 
 Options:
-  -i, --input <dir>       Input data directory (default: "./reports")
-  -o, --output <dir>      Output directory (default: "./reports")
-  -f, --format <formats>  Formats (json,html,md) (default: "html,json")
-  --upload                Upload to configured destination
+  -i, --input <dir>       [unsupported compatibility] Input data directory
+                          (default: "./reports")
+  -o, --output <dir>      [unsupported compatibility] Output directory
+                          (default: "./reports")
+  -f, --format <formats>  [unsupported compatibility] Formats (json,html,md)
+                          (default: "html,json")
+  --upload                [unsupported compatibility] Upload destination
   -h, --help              display help for command
+
+  Needs: Compatibility syntax only; invocation fails closed.
+  Limit: No implementation or evidence.
+  Next: Choose a supported route from capabilities.
 ```

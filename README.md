@@ -58,8 +58,17 @@ For the full `doctor -> init -> demo -> test --json` path, use [Minimal CLI smok
 
 ## Capability Contract
 
-The runtime is now fail-closed.
-If a config section, agent, command, or flag is not wired to a real implementation path, the CLI errors instead of pretending success.
+Start with `test-capabilities capabilities` or `test-capabilities capabilities --json`. The latter
+prints `testcapabilities.capabilities.v1`, also available as `discoverCapabilities()` from the package
+root. This is static discovery: no configuration, tool or target checks. **Configured, operational and
+proven are all `not_checked`**, even for supported routes. Check `doctor` separately for preflight;
+inspect actual observations and the run determination for target evidence. Never retry an unknown
+outcome automatically.
+
+`<command> --help` marks compatibility syntax, including `predict`, `visualize`, `report` and
+`test --autonomous` / `--self-heal`, as unsupported. These fail closed. Surf shares one parser:
+check the action labels (`--file` is for flow; explore ignores `--config`). Neither a parseable flag
+nor a present external tool implies support or permission.
 
 First public happy path:
 
@@ -71,7 +80,7 @@ node ./bin/test-capabilities doctor --json
 
 `doctor` has no Surf/Bombadil requirement: missing optional external runtimes are reported as warnings while package/runtime readiness checks remain required. When a surf CLI is found, `doctor` probes its version and mechanisms and runs `surf doctor --browser <TEST_CAPABILITIES_SURF_BROWSER|chromium> --json`, reporting the native-host socket and manifest state.
 
-The shipped CLI verbs now run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
+Except for static discovery and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
 That registry owns the supported routes, their input schemas, their executors, and their structured result shapes so the CLI wrapper stays thin.
 For Surf-backed web exploration, the runtime is the upstream [nicobailon/surf-cli](https://github.com/nicobailon/surf-cli) CLI (`surf`, v2.20.0 or later), which carries typed page readiness (`wait.ready`/`page.readiness`), owned-tab extraction (`extract`) and `frame.diagnose` upstream (v2.18.0 needed the `feat/site-independent-mechanisms` branch for them). The supported orchestrator resolves it through `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, probes `surf --version` and `surf --help-full`, and refuses to explore with a build that lacks `wait.ready` or `extract` instead of degrading silently. The retired `surf-go` fork is not supported: `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed with a retirement message. `surf explore` opens its own tab (`tab.new`), gates it with `wait.ready` (login, challenge, not-found, error and timeout states refuse the page with the surf error code), runs explicit browser-state/DOM probes through `js`, extracts same-origin links through `extract` for bounded `--depth` exploration from 1-3, closes the tab, and reports graded user-flow coverage from verified probe counts; empty output, non-JSON output, and probe results without a matching browser-state URL fail closed as unverified coverage. The `SURF_SOCKET` environment variable is passed through to the surf CLI unchanged.
 For Bombadil-backed web exploration, the supported orchestrator resolves the binary through `TEST_CAPABILITIES_BOMBADIL_BIN`, a built source checkout referenced by `TEST_CAPABILITIES_BOMBADIL_REPO`, repo-local `external/bombadil`, or `bombadil` on `PATH`.
@@ -88,6 +97,7 @@ Packed npm consumers should treat Bombadil as an external tool requirement: the 
 
 | Surface | Status | Notes |
 |---------|--------|-------|
+| `capabilities` command | Implemented | Static command, flag and sensor catalog; no runtime probes or run envelope |
 | `doctor` command | Implemented | Zero-external-dependency package and environment diagnostics; optional surf CLI/Bombadil-compatible runtimes warn when absent instead of failing; a found surf CLI is probed for version, mechanisms and `surf doctor` socket/manifest state |
 | `init` command | Implemented | Generates a minimal valid `test-capabilities.yaml` for the zero-external-dependency `cli-tester` path and refuses overwrites without `--force` |
 | `demo` command | Implemented | Built-in zero-external-dependency functional demo for the polished `cli-smoke-observation` use case |
@@ -100,7 +110,8 @@ Packed npm consumers should treat Bombadil as an external tool requirement: the 
 | a11y snapshot observation channel | Implemented | An optional, read-only second observation channel on the tab a surf run already owns: `surf explore --a11y-snapshot[=required]` or `agents.<name>.observation.a11ySnapshot`. Chromium's own accessibility tree (`Accessibility.getFullAXTree` over the loopback CDP endpoint, out-of-process frames through their own sessions, shadow DOM included) is rendered as structure and written as `a11y-snapshot.v1` under `receipts.dir/<runId>/` at 0600; the envelope carries the sha256 digest, the `{role, name}` refs map, the role counts and `semanticCoverage`. `openA11yLiveView` gives `evaluateA11yAssertion` a reader for `visible`, `text` and `attr`. Off by default; a non-loopback or unreachable endpoint, an ambiguous tab or an empty tree is a typed refusal. Chosen by a measured series against surf's own tree (`docs/project/2026-09-26-a11y-producer-switch.md`) |
 | frame root cause | Implemented | `surf explore --ready-selector <css>` (or `agents.<name>.readySelector` on a surf agent in a `test` run) puts a selector into the readiness gate, and a selector the gate cannot reach gets one read-only `surf frame.diagnose` in the same owned tab. The page's frames become typed topology and the answer is a determination - `excluded`, `confirmed`, `suspected`, `undetermined`, `unavailable` - carried on the probe and the finding. `confirmed` requires the test author's `--frame-hint 'urlPrefix=...'` or `'selector=...'` (`agents.<name>.frameHint` in a `test` run) resolving to exactly one reachable candidate; it is the only value that files `frame_boundary`, and everything short of `excluded` is reported as `browser_coverage_gap`, a limit of the sensor rather than a fault of the target. The healer refuses a confirmed boundary with the `frame.switch` the repair needs, and caveats a suspected one into review |
 | `surf plan` | Implemented | Reads a form in an owned tab and writes a reviewable 0600 plan artifact: resolved selectors, intended values, the one control that may be clicked (or an explicit ambiguous/none), the form-level buttons that never may, a page fingerprint and an RFC 8785 approval token over the plan's content. Read-only; a field that resolves to a button is refused |
-| `surf apply` | Implemented | Carries out a plan on a runner whose addressable set is the plan's own fields plus, in submit mode only, the identified control. Dry-run fill by default; `--submit` needs `--confirm-plan <token>` and an origin in `mutation.allowOrigins`; one receipt per act, written before the click, and a submitted plan is never submitted twice |
+| `surf apply` | Implemented | Carries out a plan on a runner whose addressable set is the plan's own fields plus, in submit mode only, the identified control. Default fill mutates and requires an allowlisted origin even without submit; `--submit` needs `--confirm-plan <token>` and an origin in `mutation.allowOrigins`; one receipt per act, written before the click, and a submitted plan is never submitted twice |
+| `surf flow` | Implemented | Uses loopback CDP. May mutate before reaching a submit step. Acts need allowlisted origins and receipts; submits also need `--submit` and `--confirm-flow`. |
 | `heal` command | Implemented | Heuristic selector repair workflow; `--findings-input` accepts orchestrator findings JSON so proposals cite diagnostic evidence as `triggeringFindingId`; apply mode can consume a reviewed `--proposal-input` artifact and still requires an external `--checkpoint-ref` |
 | normalized observations | Implemented | Supported orchestrator agents emit `observation.v1` diagnostic events for Surf coverage, Bombadil property exploration, and CLI smoke execution; when correlation is enabled, runs can also include component-level semantic synthesis, suite-level observation correlation, deterministic `root_cause` observations for at least two same-component independent failed-or-errored observed evidence units that agree on the same failure class, and low-calibration non-authoritative `propagation` observations across configured dependency edges |
 | finding correlation | Implemented | Cross-finding synthesis inside the orchestrator; observation-native synthesis and calibrated root-cause observations summarize multi-sensor meaning without becoming pass/fail authority or prediction |

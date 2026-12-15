@@ -1,0 +1,328 @@
+import type { Command, Option } from "commander";
+import { z } from "zod";
+import { CAPABILITY_MATRIX } from "./capabilities.js";
+import { declareCli } from "./cli-parser.js";
+import {
+  type Guidance,
+  operations,
+  type Sensor,
+  type StaticSupport,
+  sensors,
+  stop,
+} from "./discovery-guidance.js";
+import type { EffectDeclaration } from "./effects.js";
+import { CLI_OPERATION_REGISTRY, CLI_ROUTE_MANIFEST } from "./operations/dispatch-manifest.js";
+import type {
+  CliCommand,
+  CliRouteManifestEntry,
+  OperationId,
+  OperationStatus,
+  SurfAction,
+} from "./operations/types.js";
+
+export const CAPABILITIES_SCHEMA_VERSION = "testcapabilities.capabilities.v1";
+
+interface Flag {
+  name: string;
+  syntax: string;
+  description: string;
+  support: StaticSupport;
+  behavior: "handled" | "refused" | "ignored";
+}
+
+type StaticEffect = EffectDeclaration | { effect: "conditional"; reason: string };
+interface Route extends Guidance {
+  command: CliCommand;
+  action: SurfAction | null;
+  kind: "operation" | "static" | "group" | "compatibility";
+  operationId: OperationId | null;
+  implementation: OperationStatus;
+  support: StaticSupport;
+  description: string;
+  effect: StaticEffect | null;
+  flags: Flag[];
+}
+
+export interface CapabilityDiscovery {
+  schemaVersion: typeof CAPABILITIES_SCHEMA_VERSION;
+  assessment: { configured: "not_checked"; operational: "not_checked"; proven: "not_checked" };
+  boundary: string;
+  globalFlags: Flag[];
+  routes: Route[];
+  sensors: Sensor[];
+  features: { name: string; support: StaticSupport; evidenceLimit: string }[];
+}
+
+const boundary = `Static support only. No configuration, runtime or target checks. Neither proof nor permission. ${stop}`;
+const refusal: Guidance = {
+  prerequisites: "Compatibility syntax only; invocation fails closed.",
+  evidenceLimit: "No implementation or evidence.",
+  nextCheck: "Choose a supported route from capabilities.",
+};
+
+// Never evaluate a resolver here: test.effect reads the caller's config. Describe its range instead.
+const dynamicEffects: Partial<Record<OperationId, StaticEffect>> = {
+  test: {
+    effect: "conditional",
+    reason:
+      "Worst enabled sensor effect: read_only or mutating (target); check config and receipts.",
+  },
+  init: { effect: "conditional", reason: "Writes workspace config unless --print (read_only)." },
+  heal: {
+    effect: "conditional",
+    reason:
+      "Mutates workspace test files unless --dry-run (read_only analysis; optional artifact writes).",
+  },
+  "replacement-validation": {
+    effect: "conditional",
+    reason: "Reads request; --out writes a workspace file.",
+  },
+  "surf.apply": {
+    effect: "mutating",
+    scope: "target",
+    reason: "Fills even without --submit; may click with approval.",
+  },
+};
+
+function flag(option: Option, support: StaticSupport, ignored = false): Flag {
+  return {
+    name: option.long ?? option.flags,
+    syntax: option.flags,
+    description: option.description,
+    support,
+    behavior: ignored ? "ignored" : support === "unsupported" ? "refused" : "handled",
+  };
+}
+
+// A schema key is necessary for operation input but not sufficient: reserved keys parse too.
+function operationFlags(
+  id: OperationId,
+  options: readonly Option[],
+  support: StaticSupport,
+): Flag[] {
+  let input: z.ZodTypeAny = CLI_OPERATION_REGISTRY[id].inputSchema;
+  while (input instanceof z.ZodEffects) input = input.innerType();
+  if (!(input instanceof z.ZodObject)) throw new Error(`Unknown option schema for ${id}`);
+  const keys = new Set(Object.keys(input.shape));
+  const { testOptions, surfExploreOptions } = CAPABILITY_MATRIX.cli;
+  const guards: Record<string, OperationStatus> =
+    id === "test" ? testOptions : id === "surf.explore" ? surfExploreOptions : {};
+  const result: Flag[] = [];
+  for (const option of options) {
+    const key = option.attributeName();
+    // The test handler passes this to the run context, not to the parsed operation input.
+    const dispatch = id === "test" && key === "supersedeReceipt";
+    if (keys.has(key) || dispatch) {
+      result.push(flag(option, guards[key] === "unsupported" ? "unsupported" : support));
+    } else if (id === "surf.explore" && key === "config") {
+      result.push(flag(option, "unsupported", true));
+    } else if (id.startsWith("surf.")) {
+      // Shared parser: the action guard refuses foreign options before dispatch.
+      result.push(flag(option, "unsupported"));
+    } else {
+      throw new Error(`Unclassified option ${id} ${option.flags}`);
+    }
+  }
+  return result;
+}
+
+function route(entry: CliRouteManifestEntry, parser: Command): Route {
+  const { command, action, operationId, status } = entry;
+  const matrix = CAPABILITY_MATRIX.cli;
+  if (status !== (action ? matrix.surfActions[action] : matrix.commands[command])) {
+    throw new Error(`Capability matrix mismatch: ${command} ${action ?? ""}`);
+  }
+  const base = {
+    command,
+    action: action ?? null,
+    implementation: status,
+    operationId: operationId ?? null,
+    description: action ? entry.description : parser.description(),
+  };
+  if (status === "unsupported")
+    return {
+      ...base,
+      ...refusal,
+      kind: "compatibility",
+      support: "unsupported",
+      effect: null,
+      flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
+    };
+  if (command === "capabilities")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: { effect: "read_only", reason: "Prints static metadata only." },
+      prerequisites: "Installed package and Node only.",
+      evidenceLimit: boundary,
+      nextCheck: "See <command> --help for syntax.",
+      flags: parser.options.map((option) => flag(option, "supported")),
+    };
+  if (command === "surf" && !action)
+    return {
+      ...base,
+      kind: "group",
+      support: "supported",
+      effect: null,
+      flags: [],
+      prerequisites: "Select one supported action.",
+      evidenceLimit: "Group only; see each action for effects and flags.",
+      nextCheck: "See surf --help.",
+    };
+  if (!operationId) throw new Error(`Missing operation: ${command}`);
+  const operation = CLI_OPERATION_REGISTRY[operationId];
+  const support = operationId === "quantum" ? "parked" : "supported";
+  const effect =
+    typeof operation.effect === "function" ? dynamicEffects[operationId] : operation.effect;
+  if (!effect) throw new Error(`Missing static effect range: ${operationId}`);
+  return {
+    ...base,
+    ...operations[operationId],
+    description: operation.description,
+    kind: "operation",
+    support,
+    effect: { ...effect },
+    flags: operationFlags(operationId, parser.options, support),
+  };
+}
+
+function features(): CapabilityDiscovery["features"] {
+  const { intelligence, chaos, quantum } = CAPABILITY_MATRIX.orchestrator;
+  const config = (
+    name: string,
+    status: OperationStatus,
+  ): CapabilityDiscovery["features"][number] => ({
+    name,
+    support: status === "implemented" ? "supported" : "unsupported",
+    evidenceLimit:
+      status === "implemented"
+        ? "Diagnostic synthesis, not verdict authority."
+        : "Enabling this fails closed.",
+  });
+  return [
+    ...Object.entries(intelligence).map(([key, status]) => config(`intelligence.${key}`, status)),
+    config("chaos", chaos),
+    {
+      name: "quantum",
+      support: quantum === "implemented" ? "parked" : "unsupported",
+      evidenceLimit: operations.quantum.evidenceLimit,
+    },
+    {
+      name: "PredictionEngine",
+      support: "parked",
+      evidenceLimit: "Library only; no target evidence. CLI and config prediction are unsupported.",
+    },
+  ];
+}
+
+function commandFor(program: Command, name: CliCommand) {
+  const command = program.commands.find((item) => item.name() === name);
+  if (!command) throw new Error(`Missing parser for ${name}`);
+  return command;
+}
+
+function project(program: Command): CapabilityDiscovery {
+  return {
+    schemaVersion: CAPABILITIES_SCHEMA_VERSION,
+    assessment: { configured: "not_checked", operational: "not_checked", proven: "not_checked" },
+    boundary,
+    globalFlags: program
+      .createHelp()
+      .visibleOptions(program)
+      .map((option) => flag(option, "supported")),
+    routes: CLI_ROUTE_MANIFEST.map((entry) => route(entry, commandFor(program, entry.command))),
+    sensors: sensors(),
+    features: features(),
+  };
+}
+
+/** No parse, config reads, effect resolution, run context, runtime probes or target access. */
+export function discoverCapabilities(): CapabilityDiscovery {
+  return project(declareCli(""));
+}
+
+function label(route: Route) {
+  return route.kind === "compatibility" ? "[unsupported compatibility]" : `[${route.support}]`;
+}
+
+function detail(item: Guidance & { effect: StaticEffect | null }) {
+  const effect = item.effect;
+  return [
+    ...(effect
+      ? [
+          `  Effect: ${effect.effect}${"scope" in effect && effect.scope ? `/${effect.scope}` : ""} - ${effect.reason}`,
+        ]
+      : []),
+    `  Needs: ${item.prerequisites}`,
+    `  Limit: ${item.evidenceLimit}`,
+    `  Next: ${item.nextCheck}`,
+  ].join("\n");
+}
+
+function human(catalog: CapabilityDiscovery) {
+  const lines = [boundary, "", "Commands (see <command> --help for flags):"];
+  for (const route of catalog.routes) {
+    const name = route.action ? `${route.command} ${route.action}` : route.command;
+    lines.push(`${name} ${label(route)}`);
+    if (route.kind === "operation") lines.push(detail(route));
+  }
+  lines.push("", "Sensors:");
+  for (const sensor of catalog.sensors) {
+    lines.push(`${sensor.name} [${sensor.support}]`, detail(sensor));
+    for (const [version, limit] of Object.entries(sensor.dialects))
+      lines.push(`  ${version}: ${limit}`);
+  }
+  lines.push("", "Other surfaces:");
+  for (const item of catalog.features)
+    lines.push(`${item.name} [${item.support}] ${item.evidenceLimit}`);
+  return lines.join("\n");
+}
+
+function annotateOptions(parser: Command, routes: Route[]) {
+  for (const option of parser.options) {
+    const applies: string[] = [];
+    for (const route of routes) {
+      const match = route.flags.find((item) => item.syntax === option.flags);
+      if (match?.behavior === "handled") applies.push(route.action ?? route.support);
+    }
+    const status = applies.length ? applies.join("/") : "unsupported compatibility";
+    option.description = `[${status}] ${option.description}`;
+  }
+}
+
+/** Fresh syntax and annotated help. Only static discovery is bound; the executable supplies operation handlers. */
+export function createCliParser(version: string) {
+  const program = declareCli(version);
+  const command = (name: CliCommand) => commandFor(program, name);
+  const catalog = project(program);
+  program.addHelpText(
+    "after",
+    "\nStart with capabilities --json for static support. Use doctor for separate runtime checks.",
+  );
+  for (const route of catalog.routes) {
+    if (route.action) continue;
+    const parser = command(route.command);
+    parser.description(`${label(route)} ${parser.description()}`);
+    const routes = catalog.routes.filter((item) => item.command === route.command);
+    annotateOptions(parser, routes);
+    if (route.kind === "group") {
+      const actions = routes
+        .filter((item) => item.action)
+        .map((item) => {
+          const title = `  ${item.action} ${label(item)}`;
+          return item.kind === "operation" ? `${title}\n${detail(item)}` : title;
+        });
+      parser.addHelpText(
+        "after",
+        `\nActions (flag labels name applicable actions):\n${actions.join("\n")}\n${stop}`,
+      );
+    } else {
+      parser.addHelpText("after", `\n${detail(route)}`);
+    }
+  }
+  command("capabilities").action((options) => {
+    console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
+  });
+  return { program, command };
+}

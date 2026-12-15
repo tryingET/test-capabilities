@@ -15,6 +15,7 @@ export const CAPABILITY_MATRIX = {
   orchestrator: ORCHESTRATOR_CAPABILITY_MATRIX,
   cli: {
     commands: {
+      capabilities: getCliCommandStatus("capabilities") ?? "unsupported",
       test: getCliCommandStatus("test") ?? "unsupported",
       doctor: getCliCommandStatus("doctor") ?? "unsupported",
       demo: getCliCommandStatus("demo") ?? "unsupported",
@@ -61,7 +62,7 @@ export function assertSupportedSurfAction(action: string): asserts action is Sur
     throw renderUnsupported(
       "surf action(s)",
       [action],
-      "Implemented surf actions are 'explore', 'plan' and 'apply'.",
+      "Implemented surf actions are 'explore', 'plan', 'apply' and 'flow'.",
       "unsupported_surf_action",
     );
   }

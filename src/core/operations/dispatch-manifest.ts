@@ -39,6 +39,11 @@ export const CLI_OPERATION_REGISTRY = {
 
 export const CLI_ROUTE_MANIFEST = [
   {
+    command: "capabilities",
+    status: "implemented",
+    description: "Static capability discovery, not a run operation",
+  },
+  {
     command: "test",
     status: "implemented",
     operationId: "test",
