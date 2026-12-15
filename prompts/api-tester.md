@@ -8,6 +8,11 @@ type: "prompt"
 
 # API Tester Prompt
 
+**Checkout-only design sketch, not a test-capabilities command or sensor.** Do not execute
+these snippets, contact providers or infer permission from this template. For supported work
+use the [agent guide](../docs/LLM-TESTING-GUIDE.md). The package's CLI smoke checks help only;
+`api-fuzzer` is unsupported. Stop on uncertainty; preserve locks and never retry an unknown act.
+
 Use this prompt to create an LLM-driven tester for REST/GraphQL APIs.
 
 ---

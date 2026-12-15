@@ -284,7 +284,19 @@ console.log(result.collapsedFindings.length);
 npm run consumer:smoke
 ```
 
-Use this to verify the packed artifact still exposes a working consumer contract.
+`npm run check` checks onboarding commands, agent instructions and refusal controls against
+an explicit inventory (`scripts/guide-contract.mjs`). `just ci` also runs the packed consumer
+check above. The latter uses a private workspace outside the checkout, the installed CLI,
+a local Node fixture and fake Surf. It never evaluates Markdown, runs real browser/fuzzer
+examples or treats a simulated observation as real proof. With cached dependencies use
+`npm_config_offline=true` for fully offline installation too. To change a supported CLI example,
+update its inventory and packed assertions together. Maintainer recipes, library illustrations
+and external-tool syntax are not a list of commands to execute.
+
+For **separate opt-in real web proof**, follow the [isolated loopback procedure](../../README.md#web-reproduce-a-page-observation-instead).
+Don't auto-detect a browser in CI or on a workstation. Skip the real trial without explicit
+permission and a disposable profile. A shim result cannot establish actual browser behavior.
+
 
 ---
 

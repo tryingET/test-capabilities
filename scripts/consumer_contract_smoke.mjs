@@ -1,29 +1,35 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { checkConsumerDiscovery } from "./check-consumer-discovery.mjs";
+import { checkConsumerDiscovery, consumerEnv } from "./check-consumer-discovery.mjs";
+import { checkGuidePackage, checkSmoke } from "./check-consumer-guides.mjs";
+import { cli } from "./guide-contract.mjs";
 import { cleanupConsumerArtifact, consumerArtifactInput } from "./prepare-release-artifact.mjs";
 
 const repoRoot = process.cwd();
-const localTempRoot = path.join(repoRoot, ".tmp");
-mkdirSync(localTempRoot, { recursive: true });
-const tempDir = mkdtempSync(path.join(localTempRoot, "test-capabilities-consumer-"));
+const scratch = realpathSync(tmpdir());
+assert.ok(
+  scratch !== repoRoot && !scratch.startsWith(repoRoot + path.sep),
+  "set TMPDIR outside checkout",
+);
+const tempDir = mkdtempSync(path.join(scratch, "test-capabilities-consumer-"));
 let artifactInput;
+let runtimeEnv;
 
 function runRaw(command, args, options = {}) {
   return spawnSync(command, args, {
     cwd: repoRoot,
     encoding: "utf8",
+    env: runtimeEnv,
     stdio: ["ignore", "pipe", "pipe"],
     ...options,
   });
@@ -78,13 +84,6 @@ function typecheckCommandArgs(extraArgs) {
     `tsgo native compiler must be executable for type fixtures. Install optional native dependencies without --omit=optional. ${smoke.stdout}\n${smoke.stderr}`,
   );
   return [process.execPath, [tsgoEntrypoint, "--ignoreConfig", ...extraArgs]];
-}
-
-function sanitizedExternalToolEnv(packageRoot, nodeBinDir) {
-  const env = { ...process.env, PATH: nodeBinDir, TEST_CAPABILITIES_PACKAGE_ROOT: packageRoot };
-  delete env.TEST_CAPABILITIES_BOMBADIL_BIN;
-  delete env.TEST_CAPABILITIES_BOMBADIL_REPO;
-  return env;
 }
 
 try {
@@ -150,8 +149,10 @@ try {
   );
 
   run("npm", ["init", "-y"], { cwd: tempDir });
-  run("npm", ["install", tarballPath], { cwd: tempDir });
+  run("npm", ["install", "--ignore-scripts", "--no-save", tarballPath], { cwd: tempDir });
 
+  const installedPackageRoot = path.join(tempDir, "node_modules", "test-capabilities");
+  checkGuidePackage(installedPackageRoot, packedFiles);
   const installedConfig = path.join(
     tempDir,
     "node_modules",
@@ -250,9 +251,17 @@ try {
     "utf8",
   );
 
+  runtimeEnv = consumerEnv(tempDir);
   run(binPath, ["--help"], { cwd: tempDir });
-  const doctorSmoke = run(binPath, ["doctor", "--json"], { cwd: tempDir });
+  for (const args of [["doctor"], ["doctor", "--target", "node"]]) {
+    const report = run(binPath, args, { cwd: tempDir });
+    assert.match(report.stdout + report.stderr, /Doctor passed/);
+    if (args.length > 1)
+      assert.match(report.stdout + report.stderr, /resolved executable 'node' without running it/);
+  }
+  const doctorSmoke = run(binPath, cli.doctor.split(" "), { cwd: tempDir });
   const doctorPayload = JSON.parse(doctorSmoke.stdout);
+  assert.equal(doctorPayload.packageRoot, installedPackageRoot);
   assert.equal(doctorPayload.operationId, "doctor");
   assert.equal(doctorPayload.status, "pass");
   assert.equal(doctorPayload.summary.requiredFailed, 0);
@@ -268,8 +277,9 @@ try {
     cwd: tempDir,
   });
   assert.match(initPrintSmoke.stdout, /version: '2.0'/);
-  const demoSmoke = run(binPath, ["demo", "--json"], { cwd: tempDir });
+  const demoSmoke = run(binPath, cli.demo.split(" "), { cwd: tempDir });
   const demoPayload = JSON.parse(demoSmoke.stdout);
+  checkSmoke(demoPayload);
   assert.equal(demoPayload.operationId, "demo");
   assert.equal(demoPayload.summary.health, "pass");
   assert.equal(demoPayload.result.passed, true);
@@ -295,19 +305,7 @@ try {
   assert.equal(testJsonPayload.summary.health, "pass");
   assert.equal(testJsonPayload.result.passed, true);
 
-  const installedPackageRoot = path.join(tempDir, "node_modules", "test-capabilities");
-  const nodeOnlyBin = path.join(tempDir, "node-only-bin");
-  mkdirSync(nodeOnlyBin, { recursive: true });
-  const nodeShimPath = path.join(nodeOnlyBin, process.platform === "win32" ? "node.cmd" : "node");
-  if (process.platform === "win32") {
-    writeFileSync(nodeShimPath, `@echo off\r\n"${process.execPath}" %*\r\n`, "utf8");
-  } else {
-    symlinkSync("/bin/sh", path.join(nodeOnlyBin, "sh"));
-    writeFileSync(nodeShimPath, `#!/usr/bin/env sh\nexec "${process.execPath}" "$@"\n`, "utf8");
-    chmodSync(nodeShimPath, 0o755);
-  }
-
-  checkConsumerDiscovery({ binPath, tempDir, nodeOnlyBin, packedFiles, run, runFailure });
+  checkConsumerDiscovery({ binPath, tempDir, runtimeEnv, packedFiles, run, runFailure });
 
   const bombadilConfig = path.join(tempDir, "consumer-bombadil.yaml");
   writeFileSync(
@@ -337,7 +335,7 @@ try {
     "utf8",
   );
 
-  const externalToolEnv = sanitizedExternalToolEnv(installedPackageRoot, nodeOnlyBin);
+  const externalToolEnv = { ...runtimeEnv, TEST_CAPABILITIES_PACKAGE_ROOT: installedPackageRoot };
   const bombadilFailure = runFailure(
     binPath,
     ["test", "--quick", "--config", bombadilConfig],

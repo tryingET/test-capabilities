@@ -99,6 +99,14 @@ freshness, not identity of all dependencies or safety. Continue to **Explain** b
 
 ### Web: reproduce a page observation instead
 
+**Real browser proof is isolated opt-in work, not CI.** The packed consumer check uses a
+fake Surf with no browser or server. It checks refusal, wrapper calls, capture and explanation,
+not the extension, host, actual page or browser. For real proof obtain separate approval for
+one observation and private records. Use a disposable environment, empty home and fresh
+sandboxed browser profile, no account, credentials or other tabs, and loopback-only traffic.
+Record the exact local build, tool and browser versions, fixture origin and expected state
+before starting. If isolation or any prerequisite is missing, report that gap and stop.
+
 Use a separate approved disposable setup, **not a live profile**. Supply external
 nicobailon/surf-cli (recommend 2.20.0+), its extension and native host, and a running isolated
 Chromium. Set `TEST_CAPABILITIES_SURF_BIN` to the trusted absolute executable. Otherwise the
@@ -139,7 +147,14 @@ explicit authorization for browser access and recording. No unresolved acts. Wit
 (set -C; "$tc" test --config web.yaml --json --capture >surf.json 2>"${pins:?}")
 ```
 
+For real proof require a distinct run ID, the authorized effect, matching origin, owned-tab
+readiness and successful URL-bound probes; report the determination and gaps. With capture,
+use the independent pins and offline explanation below; retain the fixture binding separately,
+not as a claim that the redacted file identifies the URL. If that is insufficient, choose raw
+evidence **before** running. Stop on unknown outcomes, preserving records and locks. After a
+known outcome close the isolated browser and fixture; don't publish private artifacts.
 Expect Surf evidence for the owned tab, not proof of login, submission or other URLs.
+
 If raw diagnostics are required **instead**, agree on private handling before execution and
 choose plain `test --config web.yaml --json` without capture. Inspect `runId`, `effect`,
 `effectiveConfig`, `result.observations`, findings and `summary.determination`; don't run twice.
@@ -330,7 +345,7 @@ npm test                  # Run node contract tests
 npm run test:property     # fast-check invariant lane for config, route selection, and orchestrator behavior
 npm run test:behavior     # cucumber-backed CLI workflow scenarios mapped to docs/examples
 npm run test:ci-targeted  # CI-targeted smoke tests
-npm run capability:drill  # Repo-local end-to-end drill for shipped capabilities
+npm run capability:drill -- --surf-mode shim  # Repo-local drill without a live browser
 npm run root-cause:corpus        # Dogfood calibrated root-cause diagnosis invariants
 npm run runtime-diagnostic:corpus # Dogfood calibrated diagnosis through real cli-tester subprocesses
 npm run bombadil:smoke           # Richer Bombadil regression smoke against a deterministic local fixture

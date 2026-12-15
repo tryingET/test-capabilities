@@ -1,13 +1,47 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
-import { createFakeSurf } from "../tests/helpers/fake-surf.mjs";
+import { checkGuideCommands } from "./check-consumer-guides.mjs";
+import { checkCatalog } from "./check-guides.mjs";
+import { cli, refusedOptions } from "./guide-contract.mjs";
+
+// A fresh allowlist instead of inheriting optional tool overrides, a live profile,
+// NODE_OPTIONS or a checkout dist root. Invalid CDP URL refuses before any request.
+export function consumerEnv(tempDir) {
+  const nodeOnlyBin = path.join(tempDir, "node-only-bin");
+  mkdirSync(nodeOnlyBin, { recursive: true });
+  const nodeShimPath = path.join(nodeOnlyBin, process.platform === "win32" ? "node.cmd" : "node");
+  if (process.platform === "win32") {
+    writeFileSync(nodeShimPath, `@echo off\r\n"${process.execPath}" %*\r\n`, "utf8");
+  } else {
+    symlinkSync("/bin/sh", path.join(nodeOnlyBin, "sh"));
+    writeFileSync(nodeShimPath, `#!/usr/bin/env sh\nexec "${process.execPath}" "$@"\n`, "utf8");
+    chmodSync(nodeShimPath, 0o755);
+  }
+
+  return {
+    HOME: mkdtempSync(path.join(tempDir, "home-")),
+    PATH: nodeOnlyBin,
+    TMPDIR: tempDir,
+    TEST_CAPABILITIES_CDP_ENDPOINT: "disabled",
+    NODE_DISABLE_COMPILE_CACHE: "1",
+    FORCE_COLOR: "0",
+  };
+}
 
 export function checkConsumerDiscovery({
   binPath,
   tempDir,
-  nodeOnlyBin,
+  runtimeEnv,
   packedFiles,
   run,
   runFailure,
@@ -16,18 +50,14 @@ export function checkConsumerDiscovery({
   const emptyHome = mkdtempSync(path.join(tempDir, "discovery-"));
   const isolated = {
     cwd: emptyHome,
-    env: {
-      HOME: emptyHome,
-      PATH: nodeOnlyBin,
-      TMPDIR: tempDir,
-      NODE_DISABLE_COMPILE_CACHE: "1",
-      FORCE_COLOR: "0",
-    },
+    env: { ...runtimeEnv, HOME: emptyHome },
   };
-  checkReadme({ binPath, tempDir, packedFiles, run, runFailure, isolated });
-  const discovery = run(binPath, ["capabilities", "--json"], isolated);
+
+  const discovery = run(binPath, cli.catalog.split(" "), isolated);
   assert.equal(discovery.stderr, "");
   const catalog = JSON.parse(discovery.stdout);
+  checkCatalog(catalog);
+  checkGuideCommands({ binPath, tempDir, run, runFailure, isolated });
   assert.equal(catalog.schemaVersion, "testcapabilities.capabilities.v1");
   assert.ok(packedFiles.includes(`schemas/${catalog.schemaVersion}.schema.json`));
   assert.deepEqual(catalog.assessment, {
@@ -59,9 +89,18 @@ export function checkConsumerDiscovery({
     assert.equal(catalog.routes.find((row) => row.command === command).kind, "compatibility");
     runFailure(binPath, [command], /\[unsupported_command\]/, isolated);
   }
-  for (const flag of ["--autonomous", "--self-heal"]) {
-    const refusal = runFailure(binPath, ["test", flag, "--json"], /unsupported_option/, isolated);
-    assert.equal(JSON.parse(refusal.stdout).error.code, "unsupported_option");
+  for (const option of refusedOptions) {
+    const args = option.split(" ");
+    const refusal = runFailure(
+      binPath,
+      ["test", ...args, "--json"],
+      /unsupported_option/,
+      isolated,
+    );
+    assert.equal(refusal.status, 1);
+    const { error } = JSON.parse(refusal.stdout);
+    assert.equal(error.code, "unsupported_option");
+    assert.deepEqual(error.details.values, [args[0]]);
   }
   assert.deepEqual(readdirSync(emptyHome), []);
 
@@ -82,7 +121,7 @@ export function checkConsumerDiscovery({
     path.join(project, "package.json"),
     '{"bin":"./tool","scripts":{"dev":"private-marker"}}',
   );
-  const inspection = run(binPath, ["inspect", ".", "--json"], local);
+  const inspection = run(binPath, cli.inspect.split(" "), local);
   assert.equal(inspection.stderr, "");
   assert.doesNotMatch(inspection.stdout, /private-marker/);
   const hints = JSON.parse(inspection.stdout);
@@ -106,7 +145,7 @@ export function checkConsumerDiscovery({
     inspection.stdout,
   );
   runFailure(binPath, ["inspect", "..", "--json"], /inspect_root_invalid/, local);
-  const ambiguous = JSON.parse(run(binPath, ["plan", ".", "--json"], local).stdout);
+  const ambiguous = JSON.parse(run(binPath, cli.project.split(" "), local).stdout);
   assert.ok(ambiguous.stopReasons.includes("project_ambiguous"));
   assert.equal(ambiguous.candidate, null);
   assert.deepEqual(readdirSync(project), ["package.json"]);
@@ -208,80 +247,4 @@ export function checkConsumerDiscovery({
     env: { ...isolated.env, AX_PACKED_BIN: binPath },
   });
   assert.deepEqual(readdirSync(emptyHome), []);
-}
-
-// Exercise the installed README, not a checkout config or a script extracted from prose.
-function checkReadme({ binPath, tempDir, packedFiles, run, runFailure, isolated }) {
-  const readme = readFileSync(
-    path.join(tempDir, "node_modules/test-capabilities/README.md"),
-    "utf8",
-  );
-  for (const [, href] of readme.matchAll(/\]\(([^)]+)\)/g)) {
-    assert.ok(packedFiles.includes(href), `README link unavailable offline: ${href}`);
-  }
-  const cwd = mkdtempSync(path.join(tempDir, "guide-"));
-  const clean = { ...isolated, cwd };
-  const fixture = createFakeSurf({ helpHeader: "surf v2.20.0" });
-  const web = { cwd, env: { ...clean.env, TEST_CAPABILITIES_SURF_BIN: fixture.path } };
-  const execute = (args, env = clean) => {
-    assert.ok(readme.includes(`"$tc" ${args.join(" ")}`), `Missing example: ${args}`);
-    return JSON.parse(run(binPath, args, env).stdout);
-  };
-  function captureAndExplain(args, env, source) {
-    const result = run(binPath, [...args, "--capture"], env);
-    const { runId, sha256 } = JSON.parse(result.stderr);
-    const file = `${source}.json`;
-    writeFileSync(path.join(cwd, file), result.stdout, { flag: "wx", mode: 0o600 });
-    const explain = ["explain", file, "--run-id", runId, "--sha256", sha256, "--json"];
-    const { scope, saved } = JSON.parse(run(binPath, explain, clean).stdout);
-    assert.equal(scope, "historical_only");
-    assert.equal(saved.runId, runId);
-    assert.equal(saved.determination.value, "verified");
-    assert.ok(saved.observed.steps.some((s) => s.source === source && s.basis === "evidence"));
-    assert.equal(saved.observed.effectUnresolved, false);
-  }
-  try {
-    const init = ["init", "--output", "cli.yaml", "--target", "node"];
-    assert.ok(readme.includes(`"$tc" ${init.join(" ")}`));
-    run(binPath, init, clean);
-    const doctor = ["doctor", "--for", "test", "--config", "cli.yaml", "--json"];
-    const blocked = [...doctor, "--target", "./absent"];
-    assert.ok(readme.includes(`"$tc" ${blocked.join(" ")}`));
-    const refusal = runFailure(binPath, blocked, /cli_not_executable/, clean);
-    assert.equal(JSON.parse(refusal.stdout).preflight.status, "blocked");
-    assert.equal(execute(doctor).preflight.status, "ready");
-    const cliPlan = execute(["plan", "--config", "cli.yaml", "--json"]);
-    assert.equal(cliPlan.status, "ready");
-    assert.deepEqual(cliPlan.stopReasons, ["authorization_required"]);
-    const { argv } = cliPlan.candidate;
-    assert.deepEqual(argv, ["test", "--config=cli.yaml", argv[2], "--json"]);
-    assert.match(argv[2], /^--expect-plan=[0-9a-f]{64}$/);
-    captureAndExplain(argv, clean, "cli");
-
-    const suite = readme.match(/```yaml\n(# web\.yaml\n[^`]+)```/);
-    assert.ok(suite, "missing packed web recipe");
-    writeFileSync(path.join(cwd, "web.yaml"), suite[1], { flag: "wx" });
-    const check = ["doctor", "--for", "test", "--config", "web.yaml", "--json"];
-    const missing = runFailure(binPath, check, /surf_missing/, clean);
-    assert.equal(JSON.parse(missing.stdout).preflight.status, "blocked");
-    const plan = execute(["plan", "--config", "web.yaml", "--json"], web);
-    assert.equal(plan.status, "unknown");
-    assert.ok(plan.stopReasons.includes("web_unprobed"));
-    assert.equal(plan.candidate, null);
-    assert.deepEqual(fixture.calls(), []);
-    assert.equal(execute(check, web).preflight.status, "ready");
-    assert.deepEqual(
-      fixture.calls().map(([op]) => op),
-      ["--help-full", "doctor"],
-    );
-    assert.ok(readme.includes('"$tc" test --config web.yaml --json --capture'));
-    captureAndExplain(["test", "--config", "web.yaml", "--json"], web, "surf");
-    assert.deepEqual(
-      fixture.calls().filter(([op]) => op === "tab.new"),
-      [["tab.new", "http://127.0.0.1:4173/"]],
-    );
-    assert.ok(fixture.calls().some(([op]) => op === "tab.close"));
-  } finally {
-    fixture.cleanup();
-  }
 }
