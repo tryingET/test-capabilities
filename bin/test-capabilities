@@ -157,10 +157,24 @@ command("doctor").action(async (options) => {
         const required = check.required ? "required" : "optional";
         console.log(`${marker} ${check.label} (${required}): ${check.detail}`);
       }
+      if (output.preflight) {
+        const { operation, status, effect, agents, dependencies, nextActions } = output.preflight;
+        console.log(`${operation ?? "Unsupported intent"}: ${status}; effect: ${effect?.effect ?? "unknown"}; authorization not granted`);
+        const show = (dep) => console.log(`  ${dep.required ? "required" : "optional"} ${dep.code}: ${dep.status} - ${dep.detail}`);
+        dependencies.forEach(show);
+        for (const agent of agents) {
+          console.log(`${JSON.stringify(agent.name)} (${agent.type}, ${agent.target}${agent.overridden ? " override" : ""}, ${agent.effect?.effect ?? "unsupported"}): ${agent.status}`);
+          agent.dependencies.forEach(show);
+        }
+        for (const action of nextActions) {
+          console.log(`Next${action.requiresAuthorization ? " (authorization required)" : ""}: ${action.instruction}`);
+        }
+      }
     }
 
     if (output.status !== "pass") {
-      process.exit(1);
+      // Let stdout drain: a per-agent refusal can exceed a pipe buffer.
+      process.exitCode = 1;
     }
   } catch (error) {
     exitWithError(error, spinner, "Doctor failed!", { json: shouldPrintJson });

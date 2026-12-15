@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.doctor-test.v1.schema.json",
+  "title": "Doctor preflight for test (local prerequisites, not authorization or target evidence)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "operation",
+    "status",
+    "effect",
+    "authorization",
+    "targetEvidence",
+    "limitations",
+    "dependencies",
+    "agents",
+    "nextActions"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "testcapabilities.doctor-test.v1" },
+    "operation": { "enum": ["test", null] },
+    "status": { "$ref": "#/$defs/status" },
+    "effect": { "$ref": "#/$defs/effect" },
+    "authorization": { "const": "not_granted" },
+    "targetEvidence": { "const": "not_checked" },
+    "limitations": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "dependencies": { "$ref": "#/$defs/dependencies" },
+    "agents": { "type": "array", "items": { "$ref": "#/$defs/agent" } },
+    "nextActions": { "type": "array", "items": { "$ref": "#/$defs/action" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["ready", "blocked", "unknown"] },
+    "effect": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["effect", "reason"],
+      "properties": {
+        "effect": { "enum": ["read_only", "mutating"] },
+        "scope": { "enum": ["browser_session", "target"] },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    "dependencies": { "type": "array", "items": { "$ref": "#/$defs/dependency" } },
+    "reason": {
+      "enum": [
+        "intent_unsupported",
+        "config_required",
+        "config_invalid",
+        "package_unhealthy",
+        "suite_unsupported",
+        "target_unused",
+        "agent_unsupported",
+        "duration_invalid",
+        "cli_missing",
+        "cli_invalid",
+        "cli_not_executable",
+        "cli_executable",
+        "web_missing",
+        "web_invalid",
+        "web_reserved",
+        "web_syntax_only",
+        "tool_is_target",
+        "bombadil_missing",
+        "bombadil_unchecked",
+        "bombadil_incompatible",
+        "bombadil_supported",
+        "bombadil_options_invalid",
+        "surf_missing",
+        "surf_unchecked",
+        "surf_mechanisms_missing",
+        "surf_mechanisms",
+        "surf_browser_failed",
+        "surf_browser",
+        "surf_probe_failed",
+        "a11y_endpoint_invalid",
+        "a11y_unchecked",
+        "origin_not_allowed",
+        "origin_listed",
+        "receipt_scan_clear",
+        "receipt_in_doubt",
+        "receipt_scan_incomplete",
+        "receipt_ephemeral"
+      ]
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "status", "required", "detail"],
+      "properties": {
+        "code": { "$ref": "#/$defs/reason" },
+        "status": { "$ref": "#/$defs/status" },
+        "required": { "type": "boolean" },
+        "detail": { "$ref": "#/$defs/text" },
+        "dialect": { "enum": ["0.5.0", "0.8.1"] }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "target", "overridden", "effect", "status", "dependencies"],
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "enum": ["cli-tester", "api-fuzzer", "surf", "bombadil", "terminal-fuzzer"] },
+        "target": { "enum": ["targets.cli", "targets.api", "targets.web", "terminal.command"] },
+        "overridden": { "type": "boolean" },
+        "effect": { "$ref": "#/$defs/effect" },
+        "status": { "$ref": "#/$defs/status" },
+        "dependencies": { "$ref": "#/$defs/dependencies" }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "instruction", "requiresAuthorization"],
+      "properties": {
+        "code": { "$ref": "#/$defs/text" },
+        "agent": { "type": "string" },
+        "instruction": { "$ref": "#/$defs/text" },
+        "requiresAuthorization": { "type": "boolean" }
+      }
+    }
+  }
+}

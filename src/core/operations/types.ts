@@ -161,6 +161,7 @@ export interface HealOperationInput {
 }
 
 export interface DoctorOperationInput {
+  for?: string;
   json?: boolean;
   /**
    * Validate this config and inspect its effective receipt store. Without it, the
@@ -237,6 +238,7 @@ export interface DoctorOperationResultEnvelope extends OperationEffectEnvelope {
     optionalWarnings: number;
   };
   checks: DoctorCheck[];
+  preflight?: import("./doctor-test.js").TestPreflight;
 }
 
 export interface CoreUseCaseGuide {

@@ -120,6 +120,68 @@ read. Check permissions, directory components and JSON before drawing conclusion
 creates or supersedes receipts. A clean scan is neither target evidence nor permission to retry.
 If the outcome is uncertain, stop and have the operator inspect the subject.
 
+#### Test preflight
+
+```bash
+test-capabilities doctor --config ./suite.yaml --for test --json
+test-capabilities doctor --config ./suite.yaml --for test --target node
+```
+
+Use the intended working directory, environment and override. Without `--for`, checking the
+config shape does **not** check that its agents can run. With `--for test`, doctor requires an
+explicit config, takes one snapshot and checks the effective request. It does not execute `test`.
+It retains the required package checks, replaces the generic target and optional probes with
+request-specific checks and adds `operation.preflight` to `checks`. Other intents return
+`intent_unsupported` (`preflight.operation: null`). Missing or invalid input returns
+`config_required` or `config_invalid` without probing tools for a fallback suite.
+
+Read `preflight` in the doctor JSON even on exit 1. The published
+[`testcapabilities.doctor-test.v1` schema](../../schemas/testcapabilities.doctor-test.v1.schema.json)
+identifies this object by `schemaVersion` and enumerates its reason codes. Use `code`, not prose,
+warning counts or list positions. For example, a missing implicit CLI yields this dependency:
+
+```json
+{"code":"cli_not_executable","required":true,"status":"blocked","detail":"Check the command path, PATH and execute permission."}
+```
+
+| `preflight.status` | Doctor status / exit | How to act |
+| --- | --- | --- |
+| `blocked` | `fail` / 1 | At least one required check failed. Resolve the specific refusal before proceeding. |
+| `unknown` | `fail` / 1 | No required failure, but a required check is inconclusive. Stop and obtain the missing information. |
+| `ready` | `pass` / 0 | All required local checks passed. Confirm the exact targets, effects and authorization separately. |
+
+The decision covers suite `dependencies` **and** every enabled row in `agents`. Each row has
+`name`, `type`, `target` (source field, not the value), `overridden`, `effect`, `dependencies`
+and its own `status` using the same precedence. An optional dependency (`required: false`) does
+not change the decision. A passing row cannot cancel a different agent's failure. `nextActions`
+provides `code`, optional `agent`, `instruction` and `requiresAuthorization`. These are suggestions,
+not commands to run. A false authorization flag on a diagnostic step never authorizes `test`.
+
+- **Selection:** a parsed config is not implementation support. For example, `api-fuzzer` gives
+  `agent_unsupported`. Check `suite_unsupported` for missing targets or unsupported settings.
+  `target_unused` refuses an override with no matching consumer.
+- **CLI:** `cli-tester` checks the executable from the parsed command, not the behavior of
+  `--help`. `terminal-fuzzer` uses literal `terminal.command` before `targets.cli`. Neither is
+  launched. Use trusted tools distinct from targets; `tool_is_target` refuses a detected alias.
+- **Web:** `web_syntax_only` means HTTP(S) syntax, never reachability. A reserved `.invalid`
+  hostname yields `web_reserved` (`unknown`), not a claim about DNS. No target, DNS or CDP
+  request is made. Surf checks help mechanisms and the selected browser via local `surf doctor`,
+  not a tab or page. A required accessibility snapshot with an invalid endpoint blocks; a valid
+  loopback endpoint remains `a11y_unchecked` (`unknown`). Optional snapshots do not block.
+- **Mutation:** Bombadil agents need an executable. An unprobed fallback is `bombadil_unchecked`
+  (`unknown`); only a trusted explicitly selected binary or built checkout gets `--version`.
+  `bombadil_supported` names its `dialect`, not browser availability or fuzzing success. Web
+  mutation also requires a listed origin. A store scan is required for mutation: unaccepted
+  ephemeral storage or any known in-doubt receipt blocks, even on a partial scan. Otherwise an
+  incomplete scan is `unknown`. A clear scan cannot establish writability or future state.
+  On doubt, stop for operator inspection; **never retry or supersede an uncertain act**.
+
+The outer `effect` describes read-only doctor. `preflight.effect` describes the intended test's
+worst declared effect, not an action taken; unavailable declarations are `null`. Consult
+`limitations`: `authorization` is always `not_granted` and `targetEvidence` is always `not_checked`.
+A later `test` reads a fresh request and checks its own policies. Neither a receipt nor process
+success proves a target property, and a fuzzer alone cannot verify the run.
+
 ### `test-capabilities init`
 
 Generate a minimal valid `test-capabilities.yaml` for the zero-external-dependency `cli-tester` path.

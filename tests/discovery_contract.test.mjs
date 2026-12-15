@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { checkShape } from "./helpers/check-shape.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const {
@@ -101,29 +102,10 @@ test("discovery is byte-stable, tool-free and does not read caller config or min
   assert.deepEqual(readdirSync(cwd), ["test-capabilities.yaml"]);
 });
 
-// Exercise the checked-in schema's specific closed objects, arrays, literals and vocabularies.
-function checkShape(node, value, key = "catalog") {
-  if (node.$ref) return checkShape(schema.$defs[node.$ref.split("/").at(-1)], value, key);
-  if (node.const) return assert.equal(value, node.const, key);
-  if (node.enum) return assert.ok(node.enum.includes(value), `${key}: ${value}`);
-  const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
-  assert.ok([node.type].flat().includes(type), key);
-  if (node.minLength) assert.ok(value.length >= node.minLength, key);
-  if (type === "array")
-    for (const [i, v] of value.entries()) checkShape(node.items, v, `${key}[${i}]`);
-  if (type !== "object") return;
-  assert.equal(node.additionalProperties, false, key);
-  for (const name of node.required ?? []) assert.ok(Object.hasOwn(value, name), `${key}.${name}`);
-  for (const [name, nested] of Object.entries(value)) {
-    assert.ok(Object.hasOwn(node.properties, name), `${key}.${name}`);
-    checkShape(node.properties[name], nested, `${key}.${name}`);
-  }
-}
-
 test("schema, exports, implementation and support posture agree with the entire registry", async () => {
   assert.equal(CAPABILITIES_SCHEMA_VERSION, "testcapabilities.capabilities.v1");
   assert.equal(catalog.schemaVersion, CAPABILITIES_SCHEMA_VERSION);
-  checkShape(schema, catalog);
+  checkShape(schema, catalog, "catalog");
   assert.deepEqual(
     catalog.routes.map((r) => [r.command, r.action, r.implementation, r.operationId]),
     CLI_ROUTE_MANIFEST.map((r) => [r.command, r.action ?? null, r.status, r.operationId ?? null]),

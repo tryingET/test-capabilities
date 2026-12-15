@@ -80,6 +80,13 @@ node ./bin/test-capabilities doctor --json
 
 `doctor` has no Surf/Bombadil requirement: missing optional external runtimes are reported as warnings while package/runtime readiness checks remain required. When a surf CLI is found, `doctor` probes its version and mechanisms and runs `surf doctor --browser <TEST_CAPABILITIES_SURF_BROWSER|chromium> --json`, reporting the native-host socket and manifest state.
 
+For a particular suite, run `test-capabilities doctor --config FILE --for test --json` with the
+same working directory, environment and optional `--target` as the intended test. Generic doctor
+can pass even if the configured executable is missing. Read `preflight.status` (`ready` exits 0;
+`blocked` and `unknown` exit 1), then inspect required dependencies by agent and `nextActions`.
+This checks local prerequisites only. **It does not run the target, grant permission or verify it.**
+Stop on an uncertain outcome. See `schemas/testcapabilities.doctor-test.v1.schema.json` in the package.
+
 Except for static discovery and help, implemented CLI verbs run through a typed **operation kernel** exposed at `src/core/operations.ts` and implemented in trust-sized modules under `src/core/operations/`.
 That registry owns the supported routes, their input schemas, their executors, and their structured result shapes so the CLI wrapper stays thin.
 For Surf-backed web exploration, the runtime is the upstream [nicobailon/surf-cli](https://github.com/nicobailon/surf-cli) CLI (`surf`, v2.20.0 or later), which carries typed page readiness (`wait.ready`/`page.readiness`), owned-tab extraction (`extract`) and `frame.diagnose` upstream (v2.18.0 needed the `feat/site-independent-mechanisms` branch for them). The supported orchestrator resolves it through `TEST_CAPABILITIES_SURF_BIN`, `surf` on `PATH`, or `~/.local/bin/surf`, probes `surf --version` and `surf --help-full`, and refuses to explore with a build that lacks `wait.ready` or `extract` instead of degrading silently. The retired `surf-go` fork is not supported: `TEST_CAPABILITIES_SURF_GO_BIN`/`TEST_CAPABILITIES_SURF_GO_REPO` fail closed with a retirement message. `surf explore` opens its own tab (`tab.new`), gates it with `wait.ready` (login, challenge, not-found, error and timeout states refuse the page with the surf error code), runs explicit browser-state/DOM probes through `js`, extracts same-origin links through `extract` for bounded `--depth` exploration from 1-3, closes the tab, and reports graded user-flow coverage from verified probe counts; empty output, non-JSON output, and probe results without a matching browser-state URL fail closed as unverified coverage. The `SURF_SOCKET` environment variable is passed through to the surf CLI unchanged.

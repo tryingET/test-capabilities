@@ -13,7 +13,8 @@ export interface Guidance {
 
 const surf = "External surf-cli (2.20.0+, wait.ready and extract), browser and extension";
 const bombadil = "Trusted external Bombadil (exact --version; no fallback retry)";
-const preflight = "Inspect doctor --config <file> --json for preflight only; it may probe tools.";
+const preflight =
+  "Inspect doctor --config <file> --for test --json for preflight only; it may probe tools.";
 const fuzzerLimit =
   "An applied receipt is not a pass. No coverage denominator; a fuzzer alone cannot verify a run.";
 export const stop =

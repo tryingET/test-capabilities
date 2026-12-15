@@ -18,6 +18,7 @@ import { invokeAdapter } from "./adapter.js";
 import {
   appendBombadilOptionArgs,
   type BombadilDialect,
+  checkBombadilDuration,
   checkWebOptions,
   outputFile,
 } from "./bombadil-arguments.js";
@@ -248,14 +249,7 @@ function actionArguments(dialect: BombadilDialect, input: RunInput) {
   const replay = Boolean(options.reproduceTracePath);
   const command = web ? (options.command ?? "test") : "terminal";
   const args = web ? (modern ? ["browser", command] : [command]) : ["terminal", "test"];
-  if (
-    !Number.isSafeInteger(input.durationMs) ||
-    input.durationMs <= 0 ||
-    input.durationMs > 2147478647 ||
-    (modern && !replay && input.durationMs < 1000)
-  ) {
-    throw new Error("Use a bounded Bombadil duration (at least 1s for 0.8.1 exploration).");
-  }
+  checkBombadilDuration(input.durationMs, modern, replay);
   if (web) checkWebOptions(input.origin, options);
   const outputPath = modern ? outputFile(options.outputPath, input.env) : options.outputPath;
   if (web) appendBombadilOptionArgs(args, { ...options, outputPath });

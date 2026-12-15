@@ -164,7 +164,7 @@ interface DoctorCheck {
 
 interface DoctorOperationResultEnvelope {
   operationId: 'doctor';
-  input: { json: boolean; config?: string; target?: string };
+  input: { json: boolean; config?: string; target?: string; for?: string };
   packageRoot: string;
   status: 'pass' | 'fail';
   summary: {
@@ -173,11 +173,11 @@ interface DoctorOperationResultEnvelope {
     optionalWarnings: number;
   };
   checks: DoctorCheck[];
+  preflight?: TestPreflight; // only with --for; see schema below
 }
 ```
 
-Runtime note:
-- `doctor` is the zero-external-dependency diagnostic happy path; missing surf CLI or Bombadil-compatible runtimes produce optional warnings, not failure; the `external.surf` check carries a `data` object with the surf version, mechanisms, and `surf doctor` summary
+With `for: 'test'`, see [TestPreflight v1](../../schemas/testcapabilities.doctor-test.v1.schema.json) and [decision rules](cli.md#test-preflight). Generic `doctor` remains the zero-external-dependency diagnostic happy path; missing optional tools only warn:
 - required checks cover Node version, package metadata/version, license/readme, built runtime entrypoint, CLI entrypoint, sample config presence, config shape, and optional `--target` CLI executable or URL validation
 - `target` executability is checked by resolving the executable without running the target command
 - the optional `runtime.receipts` check reports `data.dir`, `source`, `ephemeralDetected`,

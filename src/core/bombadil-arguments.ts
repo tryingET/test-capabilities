@@ -99,3 +99,14 @@ export function checkWebOptions(origin: string, options: BombadilRunOptions): vo
       throw new Error("Invalid Bombadil header.");
   }
 }
+
+export function checkBombadilDuration(durationMs: number, modern: boolean, replay: boolean): void {
+  if (
+    !Number.isSafeInteger(durationMs) ||
+    durationMs <= 0 ||
+    durationMs > 2147478647 ||
+    (modern && !replay && durationMs < 1000)
+  ) {
+    throw new Error("Use a bounded Bombadil duration (at least 1s for 0.8.1 exploration).");
+  }
+}

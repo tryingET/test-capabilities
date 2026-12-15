@@ -26,6 +26,10 @@ export function declareCli(version: string) {
       "-t, --target <target>",
       "Resolve a CLI command/path or validate a web URL without executing it",
     )
+    .option(
+      "--for <operation>",
+      "Check test prerequisites with --config (not permission or target proof)",
+    )
     .option("--json", "Print machine-readable diagnostics");
 
   program

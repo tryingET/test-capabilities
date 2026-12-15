@@ -61,4 +61,24 @@ export function checkConsumerDiscovery({
     assert.equal(JSON.parse(refusal.stdout).error.code, "unsupported_option");
   }
   assert.deepEqual(readdirSync(emptyHome), []);
+
+  // Use the installed package, with only the Node shim on PATH. The preflight must
+  // neither run the target nor rely on optional tools in the developer environment.
+  const config = path.join(tempDir, "consumer-smoke.yaml");
+  const doctor = ["doctor", "--for", "test", "--config", config, "--json"];
+  const ready = JSON.parse(run(binPath, [...doctor, "--target", "node"], isolated).stdout);
+  assert.equal(ready.preflight.schemaVersion, "testcapabilities.doctor-test.v1");
+  assert.ok(packedFiles.includes(`schemas/${ready.preflight.schemaVersion}.schema.json`));
+  assert.equal(ready.preflight.status, "ready");
+  assert.equal(ready.preflight.authorization, "not_granted");
+  assert.equal(ready.preflight.targetEvidence, "not_checked");
+  const blocked = runFailure(
+    binPath,
+    [...doctor, "--target", "./absent"],
+    /cli_not_executable/,
+    isolated,
+  );
+  assert.equal(blocked.status, 1);
+  assert.equal(JSON.parse(blocked.stdout).preflight.status, "blocked");
+  assert.deepEqual(readdirSync(emptyHome), []);
 }

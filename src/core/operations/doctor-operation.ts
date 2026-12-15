@@ -17,6 +17,7 @@ import {
 } from "../surf-runtime.js";
 import { inspectConfig } from "./config-load-core.js";
 import { checkReceiptStore } from "./doctor-receipts.js";
+import { inspectTest } from "./doctor-test.js";
 import type {
   DoctorCheck,
   DoctorOperationInput,
@@ -25,6 +26,7 @@ import type {
 } from "./types.js";
 
 export const DoctorOperationInputSchema = z.object({
+  for: z.string().optional(),
   json: z.boolean().optional().default(false),
   config: z.string().optional(),
   target: z.string().optional(),
@@ -416,7 +418,8 @@ async function runDoctorOperation(
   context: RunContext,
 ): Promise<DoctorOperationResultEnvelope> {
   const packageRoot = resolvePackageRoot();
-  const targetCheck = checkTargetExecutable(normalized);
+  const generic = normalized.for === undefined;
+  const targetCheck = generic ? checkTargetExecutable(normalized) : undefined;
   const shape = checkConfigShape(normalized, context, packageRoot);
   const checks = [
     checkNodeVersion(),
@@ -424,18 +427,33 @@ async function runDoctorOperation(
     ...checkRuntimeFiles(packageRoot),
     shape,
     ...(targetCheck ? [targetCheck] : []),
-    checkOptionalSurf(),
-    await checkOptionalBombadil(),
-    await checkOptionalA11yChannel(),
-    await checkReceiptStore(context, normalized.config !== undefined && shape.status === "fail"),
   ];
+  const preflight = generic ? undefined : await inspectTest(normalized, context, checks);
+  if (preflight) {
+    const detail = `${preflight.status}: ${preflight.limitations[0]}`;
+    checks.push(
+      preflight.status === "ready"
+        ? pass("operation.preflight", "Operation prerequisites", detail)
+        : fail("operation.preflight", "Operation prerequisites", detail),
+    );
+  } else {
+    checks.push(
+      checkOptionalSurf(),
+      await checkOptionalBombadil(),
+      await checkOptionalA11yChannel(),
+      await checkReceiptStore(context, normalized.config !== undefined && shape.status === "fail"),
+    );
+  }
   const requiredFailed = checks.filter((check) => check.required && check.status === "fail");
   const optionalWarnings = checks.filter((check) => !check.required && check.status === "warn");
 
   return finalizeEnvelope(
     {
       operationId: "doctor",
-      input: normalized,
+      input: preflight
+        ? { ...normalized, for: preflight.operation ?? "unsupported", target: undefined }
+        : normalized,
+      ...(preflight ? { preflight } : {}),
       packageRoot,
       status: requiredFailed.length === 0 ? "pass" : "fail",
       summary: {

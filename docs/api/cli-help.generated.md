@@ -91,7 +91,7 @@ Options:
   Effect: conditional - Worst enabled sensor effect: read_only or mutating (target); check config and receipts.
   Needs: Valid config with enabled sensors, their targets and authority for each effect.
   Limit: Check the determination, subject and observed evidence, not just exit or receipts.
-  Next: Inspect doctor --config <file> --json for preflight only; it may probe tools.
+  Next: Inspect doctor --config <file> --for test --json for preflight only; it may probe tools.
 ```
 
 ## `test-capabilities doctor`
@@ -106,6 +106,8 @@ Options:
                          effective mutation receipt store
   -t, --target <target>  [supported] Resolve a CLI command/path or validate a
                          web URL without executing it
+  --for <operation>      [supported] Check test prerequisites with --config
+                         (not permission or target proof)
   --json                 [supported] Print machine-readable diagnostics
   -h, --help             display help for command
 

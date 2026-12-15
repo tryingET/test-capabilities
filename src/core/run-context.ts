@@ -317,7 +317,7 @@ export function finalizeEnvelope<T extends object>(
 export interface CreateRunContextOptions {
   operationId: string;
   effect: EffectDeclaration;
-  /** the parsed operation input; only `config` and `dir` are read, for the receipts base */
+  /** parsed operation input for the receipts base and doctor's opt-in test snapshot */
   input?: object;
   /** a config the caller has already parsed; it wins over the file on disk */
   config?: {
@@ -413,6 +413,18 @@ function resolveSurfSettings(options: CreateRunContextOptions): RunSurfSettings 
   };
 }
 
+// Keep credentials and targets out of enumerable run metadata. A preflight consumes
+// the same snapshot as its policy once; a later test always reads its own request.
+const doctorSnapshots = new WeakMap<
+  RunConfigView,
+  NonNullable<ReturnType<typeof inspectConfig>["config"]>
+>();
+export function takeDoctorSnapshot(view: RunConfigView) {
+  const snapshot = doctorSnapshots.get(view);
+  doctorSnapshots.delete(view);
+  return snapshot;
+}
+
 /** Project the run's policy without minting another identity or opening a store. */
 export function resolveRunConfig(options: CreateRunContextOptions): RunConfigView {
   const inputPaths = (options.input ?? {}) as ReceiptsInput;
@@ -433,7 +445,7 @@ export function resolveRunConfig(options: CreateRunContextOptions): RunConfigVie
   if (options.operationId === "test" && configPath) {
     scoped.config ??= readConfigReceiptsSection(configPath);
   }
-  return {
+  const view: RunConfigView = {
     receipts: resolveReceiptsSettings(scoped),
     mutation: { allowOrigins: resolveAllowOrigins(scoped) },
     surf: resolveSurfSettings(scoped),
@@ -442,6 +454,9 @@ export function resolveRunConfig(options: CreateRunContextOptions): RunConfigVie
       : {}),
     ...(configPath ? { configPath } : {}),
   };
+  if (inspection?.config && !options.config && (options.input as { for?: string }).for === "test")
+    doctorSnapshots.set(view, inspection.config);
+  return view;
 }
 
 /** Mint without creating the directory; a read-only run never writes a receipt. */
@@ -459,7 +474,8 @@ export function createRunContext(options: CreateRunContextOptions): RunContext {
   } as RunContext;
 
   context.ledger = new MutationLedger(context, options.operationId);
-  if (options.operationId === "test") {
+  if (options.operationId === "test" || doctorSnapshots.has(config)) {
+    if (config.configInspection) Object.freeze(config.configInspection);
     // The ledger retains this context across awaits. Seal only run-owned policy,
     // not caller input, shared declarations or mutable receipt/attempt journals.
     context.effect = Object.freeze({ ...options.effect });

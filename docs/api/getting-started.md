@@ -50,12 +50,19 @@ Machine-readable output is available for agents and CI probes:
 
 ```bash
 node ./bin/test-capabilities init --output ./test-capabilities.yaml --target node --force
-node ./bin/test-capabilities doctor --config ./test-capabilities.yaml --target node --json
+node ./bin/test-capabilities doctor --config ./test-capabilities.yaml --for test --json
 node ./bin/test-capabilities demo --json
 node ./bin/test-capabilities test --config examples/demo/test-capabilities.yaml --json
 ```
 
 ---
+
+## Before testing your own target
+
+Use `doctor --config FILE --for test --json` to check the selected agents, not just the package.
+For example, `cli_not_executable` means to check the configured command and its execute permission.
+Read [the preflight result](cli.md#test-preflight) even on exit 1. Only `ready` exits 0, and it
+means local prerequisites only. Confirm the target and authority separately before running `test`.
 
 ## Your first successful run
 
