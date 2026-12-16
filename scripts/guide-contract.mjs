@@ -11,6 +11,8 @@ export const cli = {
   preflight: "doctor --for test --config cli.yaml --json",
   plan: "plan --config cli.yaml --json",
   capture: "test --config=cli.yaml --expect-plan=DIGEST --json --capture",
+  contrast:
+    "contrast --before left.json --after right.json --before-run-id LEFT_ID --before-sha256 LEFT_HASH --after-run-id RIGHT_ID --after-sha256 RIGHT_HASH --json",
   witnessInspect: "witness inspect sample.json",
   witnessVerify: "witness verify sample.json --run-id ID --sha256 HASH --json",
   explain: "explain cli.json --run-id ID --sha256 HASH --json",
@@ -97,6 +99,12 @@ export const guides = {
       explain,
       tc(cli.witnessInspect),
       tc(cli.witnessVerify.replace("ID", `"\${run_id:?}"`).replace("HASH", `"\${sha256:?}"`)),
+      tc(
+        cli.contrast.replace(
+          /LEFT_ID|LEFT_HASH|RIGHT_ID|RIGHT_HASH/g,
+          (name) => `"\${${name.toLowerCase()}:?}"`,
+        ),
+      ),
     ],
     inline: [
       "npm ci",
@@ -141,6 +149,8 @@ export const guides = {
       "`api-fuzzer`, autonomous flags and prediction config are unsupported.",
       "Real browser proof is isolated opt-in work, not CI.",
       "sandboxed browser profile, no account, credentials or other tabs, and loopback-only traffic.",
+      "A difference can still be broken.",
+      "No difference seen is not equivalence.",
       "fake Surf",
     ],
   },

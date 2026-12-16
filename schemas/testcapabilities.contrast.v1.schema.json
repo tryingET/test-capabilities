@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.contrast.v1.schema.json",
+  "description": "Read-only historical report. Pointers apply to every original witness in each evidence array, in order. Verification refusals use the CLI error envelope instead.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "outcome",
+    "effect",
+    "authorization",
+    "pins",
+    "attribution",
+    "behavioralProof",
+    "freshness",
+    "sameBuild",
+    "checks",
+    "dimensions",
+    "evidence",
+    "limits",
+    "nextStep"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "testcapabilities.contrast.v1" },
+    "outcome": { "enum": ["DIFFERENT", "NO_DIFFERENCE_SEEN", "UNSTABLE", "INCOMPARABLE"] },
+    "effect": { "const": "read_only" },
+    "authorization": { "const": "not_granted" },
+    "pins": { "const": "matched_supplied" },
+    "attribution": { "const": "declared_not_authenticated" },
+    "behavioralProof": { "const": "not_established" },
+    "freshness": { "const": "historical" },
+    "sameBuild": { "type": "boolean" },
+    "checks": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["aspect", "compatible", "reason", "locators"],
+        "properties": {
+          "aspect": {
+            "enum": [
+              "action",
+              "target",
+              "effects",
+              "recipe",
+              "browser",
+              "initial_state",
+              "initial_events",
+              "sensors",
+              "runs",
+              "resets",
+              "origins",
+              "repeats"
+            ]
+          },
+          "compatible": { "type": "boolean" },
+          "reason": {
+            "enum": [
+              "observed_delivery",
+              "same_declared_button_hash",
+              "same_ordered_anchor_hashes",
+              "same_declared_preconditions_hash",
+              "same_declared_browser_version",
+              "same_initial_frame",
+              "same_pre_click_counts",
+              "no_flagged_gaps",
+              "distinct_run_ids",
+              "distinct_declared_resets",
+              "consistent_pin_references",
+              "single_build_per_side",
+              "delivery_not_established",
+              "different_button",
+              "different_ordered_anchors",
+              "different_preconditions",
+              "different_browser",
+              "different_start_or_viewport",
+              "missing_or_different_pre_click_counts",
+              "insufficient_observations",
+              "duplicate_run",
+              "duplicate_reset",
+              "conflicting_origin",
+              "mixed_builds_within_side"
+            ]
+          },
+          "locators": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pointer" } }
+        }
+      }
+    },
+    "dimensions": {
+      "type": "array",
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "startPointer", "endPointer", "before", "after", "comparison"],
+        "properties": {
+          "name": {
+            "enum": [
+              "requested",
+              "companion_1",
+              "companion_2",
+              "companion_3",
+              "companion_4",
+              "window_errors",
+              "unhandled_rejections",
+              "button",
+              "enabled"
+            ]
+          },
+          "startPointer": { "$ref": "#/$defs/pointer" },
+          "endPointer": { "$ref": "#/$defs/pointer" },
+          "before": { "$ref": "#/$defs/series" },
+          "after": { "$ref": "#/$defs/series" },
+          "comparison": { "enum": ["unchanged", "changed", "unstable", "withheld"] }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["before", "after"],
+      "properties": {
+        "before": { "$ref": "#/$defs/records" },
+        "after": { "$ref": "#/$defs/records" }
+      }
+    },
+    "limits": { "type": "string", "minLength": 1 },
+    "nextStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "instruction"],
+      "properties": {
+        "actor": { "const": "operator" },
+        "instruction": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "pointer": { "type": "string", "pattern": "^/(scope|sample)/[A-Za-z0-9/]+$" },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fileSha256", "reach", "missing", "witness"],
+        "properties": {
+          "fileSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "reach": { "enum": ["observed_delivery", "not_established"] },
+          "missing": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9_]+$" } },
+          "witness": { "$ref": "testcapabilities.witness.v1.schema.json" }
+        }
+      }
+    },
+    "series": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end"],
+        "properties": {
+          "start": { "$ref": "#/$defs/reading" },
+          "end": { "$ref": "#/$defs/reading" }
+        }
+      }
+    },
+    "reading": {
+      "type": ["integer", "boolean", "string"],
+      "minimum": 0,
+      "maximum": 65535,
+      "pattern": "^(visible|hidden)$"
+    }
+  }
+}

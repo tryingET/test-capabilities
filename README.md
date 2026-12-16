@@ -226,6 +226,37 @@ behavior or grants permission. Check [report](schemas/testcapabilities.witness-r
 can record no click or a missing sensor. Historical light-DOM boxes, not pixels, and
 only window exceptions during the sample. No comparison, target access or recovery.
 
+## Compare pinned observations offline
+
+In a private inbox use two **independently reset** observations, not two copies. Use the
+same file restrictions as above. Supply each original run UUID and lowercase file SHA-256
+from trusted independent channels, not from either file, its inspection or a report.
+
+```bash
+"$tc" contrast --before left.json --after right.json --before-run-id "${left_id:?}" --before-sha256 "${left_hash:?}" --after-run-id "${right_id:?}" --after-sha256 "${right_hash:?}" --json
+```
+
+For text omit the final switch. For repeats supply each side's file, ID and hash flags
+one to eight times in matching order. Only compare already recorded evidence. Check the
+observer, reset, revision, artifact and sampling recipe separately. No browser, test,
+config, receipt or history lookup. No permission to act. Preserve originals and stop on
+uncertainty; never retry. Exit 1 refuses invalid input, including a pin mismatch.
+
+Exit 0 means a [report](schemas/testcapabilities.contrast.v1.schema.json), not success:
+
+- `INCOMPARABLE`: check delivery, target, ordered anchors, recipe, browser, starting
+  state, sensors and repeat provenance. Read the missing observations on each side.
+- `UNSTABLE`: matching observations of a single build disagree. No direction inferred.
+- `NO_DIFFERENCE_SEEN`: only the sampled dimensions agree. No difference seen is not equivalence.
+- `DIFFERENT`: inspect **all** changed and unchanged rows. A difference can still be broken.
+  Fewer exceptions with the requested box still hidden is not a reveal. A newly visible
+  box may coincide with a lost companion. Neither equal suite exits nor silence settles this.
+
+Read each row's two pointers against **each** witness in evidence order on both sides.
+Index 0 is requested; other indices are companions. Compare initial to final boxes and
+button state; event counts cover separate pre-click and post-click intervals. Incidental
+DOM IDs are not observed. Semantic hashes must match exactly. Timing is shown, not scored.
+
 ## Capability Contract
 
 **Effective targets.** A URL `--target` replaces only `targets.web`. It needs an enabled `surf`
@@ -271,6 +302,7 @@ denominator; a fuzzer alone cannot verify a run (test exit 1).
 
 | Surface | Status | Notes |
 |---------|--------|-------|
+| `contrast` command | Implemented | Offline contrast of pinned observations only, not a correctness judgement |
 | `witness` command | Implemented | Offline inspection or pinned verification of one opt-in browser observation, not behavioral proof |
 | `explain` command | Implemented | Read a pinned file or the private opt-in project result without running checks or consulting receipts |
 | `capabilities` command | Implemented | Static command, flag and sensor catalog; no runtime probes or run envelope |

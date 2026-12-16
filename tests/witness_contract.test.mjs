@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
+import { deny } from "./helpers/deny-effects.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const { beginBrowserWitness, WITNESS_SCHEMA_VERSION, WITNESS_REPORT_VERSION } =
@@ -70,28 +71,6 @@ function inbox(t) {
   const put = (name, bytes) => fs.writeFileSync(file(name), bytes, { flag: "wx" });
   return { cwd, file, put };
 }
-const deny = `data:text/javascript,${encodeURIComponent(`
-  import child from 'node:child_process';
-  import fs from 'node:fs';
-  import net from 'node:net';
-  import dns from 'node:dns';
-  import {syncBuiltinESMExports} from 'node:module';
-  function deny(){process.exit(84)}
-  for(const name of ['spawn','exec','execFile','fork','spawnSync','execSync','execFileSync'])child[name]=deny;
-  dns.lookup=dns.promises.lookup=dns.resolve=net.Socket.prototype.connect=globalThis.fetch=deny;
-  for(const mod of [fs,fs.promises]) for (const key of Object.keys(mod)) {
-    if (/^(writeFile|appendFile|rename|unlink|mkdir|rm|createWriteStream|truncate|readdir|chmod|mkdtemp)/.test(key)) mod[key]=deny;
-    if (/^(readFile|stat|lstat|access|open)(Sync)?$/.test(key)) {
-      const original=mod[key];
-      mod[key]=function(file,flags,...args){
-        if(String(file).split('/').some(part=>['test-capabilities.yaml','receipts'].includes(part)))deny();
-        if(key.startsWith('open') && (typeof flags==='string'?flags!=='r':flags&(fs.constants.O_WRONLY|fs.constants.O_RDWR|fs.constants.O_CREAT|fs.constants.O_TRUNC)))deny();
-        return original.call(this,file,flags,...args);
-      };
-    }
-  }
-  syncBuiltinESMExports();
-`)}`;
 function run(cwd, args, expected = 0, json = true) {
   const child = spawnSync(
     process.execPath,

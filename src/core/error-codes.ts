@@ -31,6 +31,7 @@ export const CLI_ERROR_CODES = [
   "inspect_root_invalid",
   "plan_mismatch",
   "capture_failed",
+  "contrast_usage",
   "witness_usage",
   "witness_schema",
   "witness_file",

@@ -2,6 +2,7 @@ import type { Command, Option } from "commander";
 import { z } from "zod";
 import { CAPABILITY_MATRIX } from "./capabilities.js";
 import { declareCli } from "./cli-parser.js";
+import { contrastText, contrastUsage, readContrast } from "./contrast-reader.js";
 import {
   type Guidance,
   operations,
@@ -159,6 +160,23 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       support: "unsupported",
       effect: null,
       flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
+    };
+  if (command === "contrast")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: {
+        effect: "read_only",
+        reason: "Local witness files only. No target, receipt or config access.",
+      },
+      prerequisites:
+        "One to eight independent resets per side, safe regular witness leaves (16 KiB each); repeat each side's three flags in matching order with trusted original pins.",
+      evidenceLimit:
+        "Only complete matched historical samples. A difference may still be broken. No proof of correctness, equivalence, independence or permission.",
+      nextCheck:
+        "Check scope, origins, gaps and all transitions including companions. Stop on uncertainty; never retry.",
+      flags: parser.options.map((option) => flag(option, "supported")),
     };
   if (command === "witness")
     return {
@@ -343,7 +361,7 @@ function human(catalog: CapabilityDiscovery) {
     lines.push(`${name} ${label(route)}`);
     if (
       route.kind === "operation" ||
-      ["inspect", "plan", "explain", "witness"].includes(route.command)
+      ["inspect", "plan", "explain", "contrast", "witness"].includes(route.command)
     )
       lines.push(detail(route));
   }
@@ -404,6 +422,10 @@ export function createCliParser(version: string) {
   command("capabilities").action((options) => {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
   });
+  command("contrast").action((options) => {
+    const report = readContrast(options);
+    console.log(options.json ? JSON.stringify(report, null, 2) : contrastText(report));
+  });
   command("witness").action((mode, file, options) => {
     const report = readWitness(mode, file, options);
     console.log(options.json ? JSON.stringify(report, null, 2) : witnessText(report));
@@ -430,6 +452,7 @@ export function createCliParser(version: string) {
   return {
     program,
     command,
+    contrastUsage,
     witnessUsage,
     savedResult: { captureError, captureResult, invalidUsage, lastResult },
   };

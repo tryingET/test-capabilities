@@ -145,6 +145,25 @@
       "notes": "Installed package and Node only. Static support only. No configuration, runtime or target checks. Neither proof nor permission. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. See <command> --help for syntax."
     },
     {
+      "id": "cli:contrast",
+      "name": "contrast command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/contrast_contract.test.mjs", "scripts/check-consumer-contrast.mjs"],
+        "commands": ["npm test", "npm run consumer:smoke", "test-capabilities contrast --help"]
+      },
+      "attach_points": [
+        "src/core/contrast.ts",
+        "src/core/contrast-reader.ts",
+        "src/core/witness-reader.ts"
+      ],
+      "activation_requirements": [],
+      "notes": "One to eight independent resets per side, safe regular witness leaves (16 KiB each); repeat each side's three flags in matching order with trusted original pins. Only complete matched historical samples. A difference may still be broken. No proof of correctness, equivalence, independence or permission. Check scope, origins, gaps and all transitions including companions. Stop on uncertainty; never retry."
+    },
+    {
       "id": "cli:demo",
       "name": "demo command",
       "surface_kind": "cli-command",

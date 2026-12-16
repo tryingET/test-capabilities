@@ -22,6 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
+  contrast [options]                         [supported] Compare pinned browser observations offline, never judge correctness
   witness [options] <action> <file>          [supported] Offline browser witness: inspect content or verify against independent pins
   explain [options] [file]                   [supported] Explain one saved test result offline; never retry or consult receipts
   plan [options] [directory]                 [supported] Plan a test without running tools, granting permission or touching targets
@@ -41,6 +42,36 @@ Commands:
   help [command]                             display help for command
 
 Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities contrast`
+
+```text
+Usage: test-capabilities contrast [options]
+
+[supported] Compare pinned browser observations offline, never judge
+correctness
+
+Options:
+  --before <file>         [supported] Before witness leaf (required; repeat for
+                          reset samples) (default: [])
+  --after <file>          [supported] After witness leaf (required; repeat for
+                          reset samples) (default: [])
+  --before-run-id <uuid>  [supported] Trusted run ID for each before file, in
+                          order (default: [])
+  --before-sha256 <hex>   [supported] Trusted file SHA-256 for each before
+                          file, in order (default: [])
+  --after-run-id <uuid>   [supported] Trusted run ID for each after file, in
+                          order (default: [])
+  --after-sha256 <hex>    [supported] Trusted file SHA-256 for each after file,
+                          in order (default: [])
+  --json                  [supported] Print a versioned contrast report
+  -h, --help              display help for command
+
+  Effect: read_only - Local witness files only. No target, receipt or config access.
+  Needs: One to eight independent resets per side, safe regular witness leaves (16 KiB each); repeat each side's three flags in matching order with trusted original pins.
+  Limit: Only complete matched historical samples. A difference may still be broken. No proof of correctness, equivalence, independence or permission.
+  Next: Check scope, origins, gaps and all transitions including companions. Stop on uncertainty; never retry.
 ```
 
 ## `test-capabilities witness`

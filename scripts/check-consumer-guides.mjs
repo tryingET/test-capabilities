@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { createFakeSurf } from "../tests/helpers/fake-surf.mjs";
+import { checkConsumerContrast } from "./check-consumer-contrast.mjs";
 import { checkGuides } from "./check-guides.mjs";
 import { cli, quickSuite, webSuite } from "./guide-contract.mjs";
 
@@ -49,6 +50,7 @@ export function checkGuidePackage(root, packedFiles) {
     "bin/test-capabilities",
     "test-capabilities.yaml",
     "examples/demo/witness.mjs",
+    "schemas/testcapabilities.contrast.v1.schema.json",
     "schemas/testcapabilities.witness.v1.schema.json",
     "schemas/testcapabilities.witness-report.v1.schema.json",
     "examples/demo/cli-demo.mjs",
@@ -106,6 +108,7 @@ export function checkGuideCommands({ binPath, tempDir, run, runFailure, isolated
     return saved;
   }
 
+  checkConsumerContrast({ binPath, tempDir, run, runFailure, isolated });
   const noProject = json(cli.project);
   assert.equal(noProject.candidate, null);
   assert.equal(noProject.status, "blocked");

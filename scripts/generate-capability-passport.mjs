@@ -56,6 +56,10 @@ function capabilityEntry({
 }
 
 const commandEvidence = {
+  contrast: {
+    tests: ["tests/contrast_contract.test.mjs", "scripts/check-consumer-contrast.mjs"],
+    commands: ["npm test", "npm run consumer:smoke", "test-capabilities contrast --help"],
+  },
   witness: {
     tests: ["tests/witness_contract.test.mjs", "scripts/witness-browser-proof.mjs"],
     commands: ["npm test", "test-capabilities witness --help"],
@@ -213,24 +217,26 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
       verificationState: status === "implemented" ? "verified" : "contract_only",
       evidence: commandEvidence[command],
       attachPoints:
-        command === "witness"
-          ? ["src/core/witness.ts", "src/core/browser-witness.ts", "src/core/witness-reader.ts"]
-          : command === "explain"
-            ? [
-                "src/core/saved-result.ts",
-                "src/core/last-result.ts",
-                "src/core/determination.ts",
-                "bin/test-capabilities",
-              ]
-            : command === "plan"
+        command === "contrast"
+          ? ["src/core/contrast.ts", "src/core/contrast-reader.ts", "src/core/witness-reader.ts"]
+          : command === "witness"
+            ? ["src/core/witness.ts", "src/core/browser-witness.ts", "src/core/witness-reader.ts"]
+            : command === "explain"
               ? [
-                  "src/core/operations/plan.ts",
-                  "src/core/operations/doctor-test.ts",
-                  "src/core/inspect.ts",
+                  "src/core/saved-result.ts",
+                  "src/core/last-result.ts",
+                  "src/core/determination.ts",
+                  "bin/test-capabilities",
                 ]
-              : command === "inspect"
-                ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
-                : ["src/core/operations.ts", "src/core/capabilities.ts"],
+              : command === "plan"
+                ? [
+                    "src/core/operations/plan.ts",
+                    "src/core/operations/doctor-test.ts",
+                    "src/core/inspect.ts",
+                  ]
+                : command === "inspect"
+                  ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
+                  : ["src/core/operations.ts", "src/core/capabilities.ts"],
       notes: guidance(route, commandNotes[command]),
     }),
   );

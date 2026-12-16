@@ -15,6 +15,47 @@ export function declareCli(version: string) {
     return pin;
   };
   program
+    .command("contrast")
+    .allowExcessArguments(false)
+    .description("Compare pinned browser observations offline, never judge correctness")
+    .option(
+      "--before <file>",
+      "Before witness leaf (required; repeat for reset samples)",
+      collectRepeated,
+      [],
+    )
+    .option(
+      "--after <file>",
+      "After witness leaf (required; repeat for reset samples)",
+      collectRepeated,
+      [],
+    )
+    .option(
+      "--before-run-id <uuid>",
+      "Trusted run ID for each before file, in order",
+      collectRepeated,
+      [],
+    )
+    .option(
+      "--before-sha256 <hex>",
+      "Trusted file SHA-256 for each before file, in order",
+      collectRepeated,
+      [],
+    )
+    .option(
+      "--after-run-id <uuid>",
+      "Trusted run ID for each after file, in order",
+      collectRepeated,
+      [],
+    )
+    .option(
+      "--after-sha256 <hex>",
+      "Trusted file SHA-256 for each after file, in order",
+      collectRepeated,
+      [],
+    )
+    .option("--json", "Print a versioned contrast report");
+  program
     .command("witness <action> <file>")
     .allowExcessArguments(false)
     .description("Offline browser witness: inspect content or verify against independent pins")
