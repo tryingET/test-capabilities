@@ -39,6 +39,11 @@ export const CLI_OPERATION_REGISTRY = {
 
 export const CLI_ROUTE_MANIFEST = [
   {
+    command: "challenge",
+    status: "implemented",
+    description: "Offline assertion checks against pinned browser witnesses only",
+  },
+  {
     command: "contrast",
     status: "implemented",
     description: "Offline comparison of pinned browser witnesses only",

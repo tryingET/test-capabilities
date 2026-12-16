@@ -19,6 +19,8 @@ test("onboarding and agent instructions match the closed command inventory and c
 // Change just one fact. In particular leaving the good example beside a bad one must not pass.
 for (const [file, from, to] of [
   ["README.md", `--expect-plan="\${digest:?}"`, `--trust-plan="\${digest:?}"`],
+  ["README.md", "--against left.json", "--candidate left.json"],
+  ["README.md", "Silence cannot show a reveal.", "Silence proves a reveal."],
   ["README.md", "doctor --for contrast", "doctor --for test"],
   ["README.md", " --authorize-disposable-series", ""],
   ["README.md", "Never retry a series.", "Retry a series."],

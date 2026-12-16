@@ -20,7 +20,7 @@ export function witnessUsage() {
 
 // A flat inbox: no directory traversal, URI, manifest, archive, external reference or tool.
 // Compare the named entry with the opened descriptor; do not follow even a swapped final link.
-function readLeaf(file: string) {
+export function readLeaf(file: string) {
   const unsafe = () =>
     refusal(
       "witness_file",

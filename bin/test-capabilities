@@ -16,13 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const args = process.argv.slice(2);
 if (
   !["capabilities", "doctor", "help"].includes(args[0]) &&
-  !args.includes("inspect") &&
-  !args.includes("plan") &&
-  !args.includes("contrast") &&
-  !args.includes("witness") &&
-  !args.includes("explain") &&
-  !args.includes("--help") &&
-  !args.includes("-h")
+  !args.some((arg) => ["inspect", "plan", "challenge", "contrast", "witness", "explain", "--help", "-h"].includes(arg))
 ) {
   module.enableCompileCache?.();
 }
@@ -50,7 +44,7 @@ const {
   toErrorEnvelope,
 } = await import(runtimeModuleUrl("index.js"));
 
-const { program, command, savedResult, contrastUsage, contrastReadiness, witnessUsage } = createCliParser(VERSION);
+const { program, command, savedResult, challengeUsage, contrastUsage, contrastReadiness, witnessUsage } = createCliParser(VERSION);
 const { captureError, captureResult, invalidUsage, lastResult } = savedResult;
 const captureFlags = args.filter((arg) => /^--(capture|retain-last)(=|$)/.test(arg));
 const wantsCapture = captureFlags.length > 0;
@@ -59,6 +53,9 @@ const wantsCapture = captureFlags.length > 0;
 command("inspect").configureOutput({
   writeErr() {
     if (contrastReadiness(args)) process.exit(1);
+    if (args[0] === "challenge") {
+      exitWithError(challengeUsage(), null, "", { json: args.includes("--json") });
+    }
     if (args[0] === "contrast") {
       exitWithError(contrastUsage(), null, "", { json: args.includes("--json") });
     }
@@ -540,6 +537,6 @@ command("report").action(async () => {
 
 program.parseAsync(process.argv).catch((error) => {
   exitWithError(error, null, "Command failed!", {
-    json: ["inspect", "plan", "explain", "contrast", "witness"].includes(args[0]) && args.includes("--json"),
+    json: ["inspect", "plan", "explain", "challenge", "contrast", "witness"].includes(args[0]) && args.includes("--json"),
   });
 });

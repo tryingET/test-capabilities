@@ -36,6 +36,17 @@ export function declareCli(version: string) {
     if (previous !== undefined) program.error("Supply one identity per flag.");
     return pin;
   };
+  program
+    .command("challenge <spec>")
+    .allowExcessArguments(false)
+    .description("Check data-only assertions against pinned historical browser observations")
+    .option("--against <file>", "Before witness leaf, repeat in spec pin order", collectRepeated)
+    .option(
+      "--candidate <file>",
+      "Candidate witness leaf, repeat in spec pin order",
+      collectRepeated,
+    )
+    .option("--json", "Print a versioned assertion report, never a suite verdict");
   addInputs(
     program
       .command("contrast")

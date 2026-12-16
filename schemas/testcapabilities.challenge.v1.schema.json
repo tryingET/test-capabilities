@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.challenge.v1.schema.json",
+  "description": "Historical assertion report. Row samples follow contrast.evidence order (candidate = after). Locators refer to original pinned witnesses. Invalid input uses the CLI error envelope instead.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "spec",
+    "specSha256",
+    "outcome",
+    "scopeMatches",
+    "effect",
+    "authorization",
+    "behavioralProof",
+    "rows",
+    "counts",
+    "contrast",
+    "limits",
+    "nextStep"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "testcapabilities.challenge.v1" },
+    "spec": { "$ref": "testcapabilities.challenge-spec.v1.schema.json" },
+    "specSha256": { "$ref": "#/$defs/digest" },
+    "outcome": { "enum": ["INCOMPARABLE", "UNSTABLE", "DIFFERENT", "NO_DIFFERENCE_SEEN"] },
+    "scopeMatches": { "type": "boolean" },
+    "effect": { "const": "read_only" },
+    "authorization": { "const": "not_granted" },
+    "behavioralProof": { "const": "not_established" },
+    "rows": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 7,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "selected", "before", "candidate", "direction", "power"],
+        "properties": {
+          "id": { "$ref": "testcapabilities.challenge-spec.v1.schema.json#/$defs/assertion" },
+          "selected": { "type": "boolean" },
+          "before": { "$ref": "#/$defs/side" },
+          "candidate": { "$ref": "#/$defs/side" },
+          "direction": {
+            "enum": ["withheld", "both_pass", "both_fail", "pass_to_fail", "fail_to_pass"]
+          },
+          "power": { "enum": ["unavailable", "ineffective", "distinguishes"] }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selected", "distinguishes", "ineffective", "unavailable", "basis"],
+      "properties": {
+        "selected": { "type": "integer", "minimum": 1, "maximum": 7 },
+        "distinguishes": { "$ref": "#/$defs/tally" },
+        "ineffective": { "$ref": "#/$defs/tally" },
+        "unavailable": { "$ref": "#/$defs/tally" },
+        "basis": { "type": "string", "minLength": 1 }
+      }
+    },
+    "contrast": { "$ref": "testcapabilities.contrast.v1.schema.json" },
+    "limits": { "type": "string", "minLength": 1 },
+    "nextStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "instruction"],
+      "properties": {
+        "actor": { "const": "operator" },
+        "instruction": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "tally": { "type": "integer", "minimum": 0, "maximum": 7 },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "status": { "enum": ["pass", "fail", "unavailable"] },
+    "side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "samples"],
+      "properties": {
+        "status": { "$ref": "#/$defs/status" },
+        "samples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["runId", "fileSha256", "status", "reason", "locators"],
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "fileSha256": { "$ref": "#/$defs/digest" },
+              "status": { "$ref": "#/$defs/status" },
+              "reason": {
+                "enum": [
+                  "outside_spec",
+                  "button_unobserved",
+                  "initial_button_visible",
+                  "initial_button_hidden",
+                  "click_unconfirmed",
+                  "zero_observed",
+                  "exception_observed",
+                  "missing_visibility",
+                  "not_initially_hidden",
+                  "not_initially_visible",
+                  "revealed",
+                  "visible_at_both_samples",
+                  "ends_hidden"
+                ]
+              },
+              "locators": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": { "type": "string", "pattern": "^/(scope|sample)/[A-Za-z0-9/]+$" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

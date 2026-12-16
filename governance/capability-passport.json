@@ -145,6 +145,28 @@
       "notes": "Installed package and Node only. Static support only. No configuration, runtime or target checks. Neither proof nor permission. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. See <command> --help for syntax."
     },
     {
+      "id": "cli:challenge",
+      "name": "challenge command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/challenge_contract.test.mjs", "scripts/check-consumer-contrast.mjs"],
+        "commands": ["npm test", "npm run consumer:smoke", "test-capabilities challenge --help"]
+      },
+      "attach_points": [
+        "src/core/challenge.ts",
+        "src/core/challenge-reader.ts",
+        "src/core/challenge-spec.ts",
+        "src/core/contrast.ts",
+        "src/core/contrast-reader.ts",
+        "src/core/witness-reader.ts"
+      ],
+      "activation_requirements": [],
+      "notes": "One challenge-spec.v1 with target hashes, assertions and independent pins. One to eight files per side in pin order; safe regular leaves up to 16 KiB each. Historical predicates only; a change in observed exceptions cannot prove a reveal or correctness. Check intended effects, pin sources and all diagnostic rows. Stop on uncertainty; never retry."
+    },
+    {
       "id": "cli:contrast",
       "name": "contrast command",
       "surface_kind": "cli-command",

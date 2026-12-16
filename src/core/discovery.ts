@@ -1,6 +1,8 @@
 import type { Command, Option } from "commander";
 import { z } from "zod";
 import { CAPABILITY_MATRIX } from "./capabilities.js";
+import { challengeText } from "./challenge.js";
+import { challengeUsage, readChallenge } from "./challenge-reader.js";
 import { contrastFlag, declareCli } from "./cli-parser.js";
 import { contrastText, contrastUsage, readContrast } from "./contrast-reader.js";
 import { contrastReadiness } from "./contrast-readiness.js";
@@ -161,6 +163,20 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       support: "unsupported",
       effect: null,
       flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
+    };
+  if (command === "challenge")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: { effect: "read_only", reason: "Local spec and witness leaves only. No test code." },
+      prerequisites:
+        "One challenge-spec.v1 with target hashes, assertions and independent pins. One to eight files per side in pin order; safe regular leaves up to 16 KiB each.",
+      evidenceLimit:
+        "Historical predicates only; a change in observed exceptions cannot prove a reveal or correctness.",
+      nextCheck:
+        "Check intended effects, pin sources and all diagnostic rows. Stop on uncertainty; never retry.",
+      flags: parser.options.map((option) => flag(option, "supported")),
     };
   if (command === "contrast")
     return {
@@ -363,7 +379,7 @@ function human(catalog: CapabilityDiscovery) {
     lines.push(`${name} ${label(route)}`);
     if (
       route.kind === "operation" ||
-      ["inspect", "plan", "explain", "contrast", "witness"].includes(route.command)
+      ["inspect", "plan", "explain", "challenge", "contrast", "witness"].includes(route.command)
     )
       lines.push(detail(route));
   }
@@ -424,6 +440,10 @@ export function createCliParser(version: string) {
   command("capabilities").action((options) => {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
   });
+  command("challenge").action((spec, options) => {
+    const report = readChallenge(spec, options);
+    console.log(options.json ? JSON.stringify(report, null, 2) : challengeText(report));
+  });
   command("contrast").action((options) => {
     const report = readContrast(options);
     console.log(options.json ? JSON.stringify(report, null, 2) : contrastText(report));
@@ -455,6 +475,7 @@ export function createCliParser(version: string) {
   return {
     program,
     command,
+    challengeUsage,
     contrastUsage,
     contrastReadiness,
     witnessUsage,

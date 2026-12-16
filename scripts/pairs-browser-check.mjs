@@ -4,9 +4,10 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { fixture } from "../examples/demo/pair-fixtures.mjs";
 import { checkShape } from "../tests/helpers/check-shape.mjs";
+import { checkChallenge } from "./challenge-browser-check.mjs";
 import { pairsCommand } from "./guide-contract.mjs";
 
-// Checks records and the installed offline contrast command only; no browser action.
+// Checks records and installed offline readers only; no browser action.
 export function installedVerifier(work) {
   assert.equal(fs.realpathSync(work), work);
   assert.match(work, /\/pairs-pack-[A-Za-z0-9]{8}$/);
@@ -308,6 +309,15 @@ export function installedVerifier(work) {
     assert.equal(error.code, "witness_identity");
     assert.equal(error.details.evidence, null);
     assert.equal(error.details.authorization, "not_granted");
+    checkChallenge({
+      dir,
+      name,
+      pins,
+      hash,
+      shim,
+      run,
+      contrast: json(`${dir}/${r.contrast.file}`),
+    });
     console.log(`PASS: ${name} | Chrome ${browser} | ${pins.length} slots reconciled`);
   };
 }

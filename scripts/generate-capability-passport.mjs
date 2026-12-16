@@ -55,7 +55,13 @@ function capabilityEntry({
   };
 }
 
+const contrastFiles = ["contrast", "contrast-reader", "witness-reader"];
+const challengeFiles = ["challenge", "challenge-reader", "challenge-spec", ...contrastFiles];
 const commandEvidence = {
+  challenge: {
+    tests: ["tests/challenge_contract.test.mjs", "scripts/check-consumer-contrast.mjs"],
+    commands: ["npm test", "npm run consumer:smoke", "test-capabilities challenge --help"],
+  },
   contrast: {
     tests: ["tests/contrast_contract.test.mjs", "scripts/check-consumer-contrast.mjs"],
     commands: ["npm test", "npm run consumer:smoke", "test-capabilities contrast --help"],
@@ -224,8 +230,10 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
       verificationState: status === "implemented" ? "verified" : "contract_only",
       evidence: commandEvidence[command],
       attachPoints:
-        command === "contrast"
-          ? ["src/core/contrast.ts", "src/core/contrast-reader.ts", "src/core/witness-reader.ts"]
+        command === "challenge" || command === "contrast"
+          ? (command === "challenge" ? challengeFiles : contrastFiles).map(
+              (n) => `src/core/${n}.ts`,
+            )
           : command === "witness"
             ? ["src/core/witness.ts", "src/core/browser-witness.ts", "src/core/witness-reader.ts"]
             : command === "explain"

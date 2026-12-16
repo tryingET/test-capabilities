@@ -27,6 +27,7 @@ export type OperationStatus = "implemented" | "unsupported";
 export type CliCommand =
   | "capabilities"
   | "inspect"
+  | "challenge"
   | "contrast"
   | "witness"
   | "explain"
@@ -67,7 +68,6 @@ export type CliRoute =
   | { command: "replacement-validation" }
   | { command: "visualize" }
   | { command: "report" };
-
 export interface CliRouteManifestEntry {
   command: CliCommand;
   action?: SurfAction;

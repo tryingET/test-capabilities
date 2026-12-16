@@ -11,6 +11,7 @@ export const cli = {
   preflight: "doctor --for test --config cli.yaml --json",
   plan: "plan --config cli.yaml --json",
   capture: "test --config=cli.yaml --expect-plan=DIGEST --json --capture",
+  challenge: "challenge checks.json --against left.json --candidate right.json --json",
   contrastInspect: "doctor --for contrast --before left.json --after right.json --json",
   contrast:
     "contrast --before left.json --after right.json --before-run-id LEFT_ID --before-sha256 LEFT_HASH --after-run-id RIGHT_ID --after-sha256 RIGHT_HASH --json",
@@ -112,6 +113,7 @@ export const guides = {
           ),
         ),
       ),
+      tc(cli.challenge),
       pairsCommand,
     ],
     inline: [
@@ -160,6 +162,7 @@ export const guides = {
       "Neither compares outcomes or grants permission.",
       "Never copy pins from a report.",
       "A difference can still be broken.",
+      "Silence cannot show a reveal.",
       "Never retry a series.",
       "No difference seen is not equivalence.",
       "fake Surf",

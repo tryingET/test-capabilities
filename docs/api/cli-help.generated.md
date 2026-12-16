@@ -22,6 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
+  challenge [options] <spec>                 [supported] Check data-only assertions against pinned historical browser observations
   contrast [options]                         [supported] Compare pinned browser observations offline, never judge correctness
   witness [options] <action> <file>          [supported] Offline browser witness: inspect content or verify against independent pins
   explain [options] [file]                   [supported] Explain one saved test result offline; never retry or consult receipts
@@ -42,6 +43,28 @@ Commands:
   help [command]                             display help for command
 
 Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities challenge`
+
+```text
+Usage: test-capabilities challenge [options] <spec>
+
+[supported] Check data-only assertions against pinned historical browser
+observations
+
+Options:
+  --against <file>    [supported] Before witness leaf, repeat in spec pin order
+  --candidate <file>  [supported] Candidate witness leaf, repeat in spec pin
+                      order
+  --json              [supported] Print a versioned assertion report, never a
+                      suite verdict
+  -h, --help          display help for command
+
+  Effect: read_only - Local spec and witness leaves only. No test code.
+  Needs: One challenge-spec.v1 with target hashes, assertions and independent pins. One to eight files per side in pin order; safe regular leaves up to 16 KiB each.
+  Limit: Historical predicates only; a change in observed exceptions cannot prove a reveal or correctness.
+  Next: Check intended effects, pin sources and all diagnostic rows. Stop on uncertainty; never retry.
 ```
 
 ## `test-capabilities contrast`

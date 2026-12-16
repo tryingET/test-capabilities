@@ -279,6 +279,28 @@ Index 0 is requested; other indices are companions. Compare initial to final box
 button state; event counts cover separate pre-click and post-click intervals. Incidental
 DOM IDs are not observed. Semantic hashes must match exactly. Timing is shown, not scored.
 
+### Which assertions would catch the change?
+
+In the same private inbox, write `checks.json` following the [spec
+schema](schemas/testcapabilities.challenge-spec.v1.schema.json). Use `schemaVersion`
+`testcapabilities.challenge-spec.v1`. List independently supplied `runId` and `sha256`
+pairs in file order under `before` and `candidate`. Hash the intended button's exact
+aria-label for `button` and the ordered data-witness values for `anchors` (requested
+first, then companions). Use SHA-256 of UTF-8 bytes, lowercase hex. Set `assertions`
+to `["page_loaded","no_exceptions","requested_reveal"]` for the example below.
+No duplicate keys, escapes, JavaScript, expressions, selectors or plugins.
+
+```bash
+"$tc" challenge checks.json --against left.json --candidate right.json --json
+```
+
+Compare the [report](schemas/testcapabilities.challenge.v1.schema.json) rows.
+If the button was visible both times, `page_loaded` passes both and misses the bug.
+If only the exception disappeared, `no_exceptions` may distinguish the samples but
+`requested_reveal` still fails on both sides. Silence cannot show a reveal.
+Check companion regressions even when the reveal improved. A withheld direction is
+not a tie. Exit 0 means a report, never permission or a verdict on the build.
+
 ### Separate opt-in: disposable Open pairs
 
 This **acts**, unlike the offline commands. Development controls only, not a study.
@@ -367,6 +389,7 @@ denominator; a fuzzer alone cannot verify a run (test exit 1).
 
 | Surface | Status | Notes |
 |---------|--------|-------|
+| `challenge` command | Implemented | Offline assertions over pinned witnesses only, not a suite score |
 | `contrast` command | Implemented | Offline contrast of pinned observations only, not a correctness judgement |
 | `witness` command | Implemented | Offline inspection or pinned verification of one opt-in browser observation, not behavioral proof |
 | `explain` command | Implemented | Read a pinned file or the private opt-in project result without running checks or consulting receipts |

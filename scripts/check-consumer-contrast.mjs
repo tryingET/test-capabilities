@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mixed, specimen } from "../tests/helpers/contrast-fixture.mjs";
+import { mixed, sha, specimen } from "../tests/helpers/contrast-fixture.mjs";
 import { deny } from "../tests/helpers/deny-effects.mjs";
 import { cli } from "./guide-contract.mjs";
 
@@ -106,6 +106,49 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
     assert.equal(error.details.authorization, "not_granted");
     assert.equal(error.details.evidence, null);
   }
+  function refusalText(args, code) {
+    const invoke = (bin) => {
+      const human = args.filter((arg) => arg !== "--json");
+      const { status, stderr, stdout } = runFailure(bin, human, new RegExp(code), opts);
+      assert.equal(status, 1);
+      assert.equal(stdout, "");
+      assert.match(stderr, /read_only.*never retry/);
+      return stderr;
+    };
+    assert.equal(invoke(binPath), invoke(checkout));
+  }
+  const checks = {
+    schemaVersion: "testcapabilities.challenge-spec.v1",
+    before: [{ runId: left.runId, sha256: left.sha256 }],
+    candidate: [{ runId: right.runId, sha256: right.sha256 }],
+    button: sha("Redeem 18"),
+    anchors: [sha("Discount 18"), sha("Subtotal 18")],
+    assertions: ["page_loaded", "no_exceptions", "requested_reveal"],
+  };
+  put("checks.json", { bytes: JSON.stringify(checks) });
+  put("bad.json", { bytes: JSON.stringify({ ...checks, execute: true }) });
+  const challenge = substitute(cli.challenge);
+  const result = JSON.parse(parity(challenge));
+  assert.equal(result.schemaVersion, "testcapabilities.challenge.v1");
+  assert.equal(result.specSha256, sha(files.get("checks.json")));
+  assert.equal(result.counts.distinguishes, 2);
+  assert.equal(result.counts.ineffective, 1);
+  assert.equal(result.counts.selected, 3);
+  const text = parity(challenge.slice(0, -1));
+  assert.match(text, /requested_reveal .*fail_to_pass, distinguishes/);
+  assert.match(text, /companion_1_visible \(diagnostic\).*pass_to_fail, distinguishes/);
+  assert.match(text, /page_loaded .*both_pass, ineffective/);
+  for (const [args, code] of [
+    [[...challenge, "--execute"], "challenge_usage"],
+    [["challenge", "bad.json", ...challenge.slice(2)], "challenge_spec"],
+    [["challenge", "absent.json", ...challenge.slice(2)], "challenge_file"],
+  ]) {
+    refusalText(args, code);
+    const { error } = JSON.parse(parity(args, code));
+    assert.equal(error.code, code);
+    assert.equal(error.details.authorization, "not_granted");
+    assert.equal(error.details.evidence, null);
+  }
   assert.deepEqual(readdirSync(cwd).sort(), [...files.keys()].sort());
   for (const [file, bytes] of files)
     assert.equal(readFileSync(path.join(cwd, file), "utf8"), bytes);
@@ -120,6 +163,10 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
     assert.equal(preflight([mode, "--for", ...argv], "witness_identity").evidence, null);
   }
   assert.equal(JSON.parse(parity(argv, "witness_identity")).error.details.side, "after");
+  refusalText(challenge, "witness_identity");
+  const failure = JSON.parse(parity(challenge, "witness_identity"));
+  assert.equal(failure.error.details.side, "candidate");
+  console.log("packed challenge: README command, both formats, mixed regression, refusals: ok");
   assert.equal(readFileSync(fixture, "utf8"), changed.bytes);
   console.log(
     "packed contrast: doctor + plan preflight, documented argv, four outcomes, JSON + text parity, refusals, effects denied: ok",

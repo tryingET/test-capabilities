@@ -55,6 +55,8 @@ export function checkGuidePackage(root, packedFiles) {
     "examples/demo/pair-pipe.mjs",
     "schemas/testcapabilities.pairs.v1.schema.json",
 
+    "schemas/testcapabilities.challenge.v1.schema.json",
+    "schemas/testcapabilities.challenge-spec.v1.schema.json",
     "schemas/testcapabilities.contrast.v1.schema.json",
     "schemas/testcapabilities.contrast-readiness.v1.schema.json",
     "schemas/testcapabilities.witness.v1.schema.json",

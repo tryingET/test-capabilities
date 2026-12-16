@@ -56,7 +56,7 @@ support. The [generated help](cli-help.generated.md) uses the same flag declarat
 `test-capabilities witness verify FILE --run-id UUID --sha256 HEX [--json]` also requires
 both independent pins. Exit 0 means the read checks passed, **not** behavioral success.
 Use the [producer and wire contract](witness.md) for scope, gaps, refusals and limits.
-For two or more observations see [offline contrast](contrast.md). Choose
+For two or more observations see [offline contrast](contrast.md) or [challenge assertions](challenge.md). Choose
 `doctor --for contrast --before FILE --after FILE` or `plan --for contrast --before FILE --after FILE`
 for the [same offline preflight](contrast.md#can-i-compare-these-records). Without
 independent pins this is inspection only (blocked). Neither
@@ -777,12 +777,12 @@ Current behavior:
 ---
 
 ## Runtime capability summary
-
-These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan`, `inspect`, `contrast`, `witness` and `explain` do not execute targets. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
+These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan`, `inspect`, `challenge`, `contrast`, `witness` and `explain` do not execute targets. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
 
 | Surface | Status |
 |---------|--------|
 | `capabilities` | implemented |
+| `challenge` | implemented |
 | `contrast` | implemented |
 | `witness` | implemented |
 | `explain` | implemented |
