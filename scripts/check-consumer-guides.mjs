@@ -48,6 +48,9 @@ export function checkGuidePackage(root, packedFiles) {
   for (const file of [
     "bin/test-capabilities",
     "test-capabilities.yaml",
+    "examples/demo/witness.mjs",
+    "schemas/testcapabilities.witness.v1.schema.json",
+    "schemas/testcapabilities.witness-report.v1.schema.json",
     "examples/demo/cli-demo.mjs",
     "examples/demo/test-capabilities.yaml",
   ]) {

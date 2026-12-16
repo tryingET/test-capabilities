@@ -11,6 +11,8 @@ export const cli = {
   preflight: "doctor --for test --config cli.yaml --json",
   plan: "plan --config cli.yaml --json",
   capture: "test --config=cli.yaml --expect-plan=DIGEST --json --capture",
+  witnessInspect: "witness inspect sample.json",
+  witnessVerify: "witness verify sample.json --run-id ID --sha256 HASH --json",
   explain: "explain cli.json --run-id ID --sha256 HASH --json",
   webPlan: "plan --config web.yaml --json",
   webDoctor: "doctor --for test --config web.yaml --json",
@@ -93,6 +95,8 @@ export const guides = {
       tc(cli.webDoctor),
       `(set -C; ${tc(cli.webCapture)} >surf.json 2>"\${pins:?}")`,
       explain,
+      tc(cli.witnessInspect),
+      tc(cli.witnessVerify.replace("ID", `"\${run_id:?}"`).replace("HASH", `"\${sha256:?}"`)),
     ],
     inline: [
       "npm ci",

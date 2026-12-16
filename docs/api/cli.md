@@ -50,6 +50,14 @@ support. The [generated help](cli-help.generated.md) uses the same flag declarat
 
 ---
 
+## Portable browser witness
+
+`test-capabilities witness inspect FILE [--json]` checks one historical document offline.
+`test-capabilities witness verify FILE --run-id UUID --sha256 HEX [--json]` also requires
+both independent pins. Exit 0 means the read checks passed, **not** behavioral success.
+Use the [producer and wire contract](witness.md) for scope, gaps, refusals and limits.
+These commands do not execute targets, resolve references or use saved results.
+
 ## Capture and recovery
 
 **Capture is execution.** Only for a test you are already authorized to run, request a
@@ -760,11 +768,12 @@ Current behavior:
 
 ## Runtime capability summary
 
-These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan`, `inspect` and `explain` do not execute targets. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
+These are manifest implementation statuses. The `surf` group is not an operation. `quantum` is implemented but parked and `capabilities`, `plan`, `inspect`, `witness` and `explain` do not execute targets. `npm run contract:sync` compares this table against `CLI_ROUTE_MANIFEST` row by row and fails on any surface either side is missing.
 
 | Surface | Status |
 |---------|--------|
 | `capabilities` | implemented |
+| `witness` | implemented |
 | `explain` | implemented |
 | `plan` | implemented |
 | `inspect` | implemented |

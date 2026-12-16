@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.witness.v1.schema.json",
+  "description": "Closed wire shape; runtime also requires canonical bytes, internal bindings and cross-field consistency. Not proof of origin or behavior.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "scope", "sample", "finishedAt", "limits", "contentDigest"],
+  "properties": {
+    "schemaVersion": {
+      "const": "testcapabilities.witness.v1"
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "startedAt",
+        "declared",
+        "stimulus",
+        "identity",
+        "button",
+        "effects",
+        "anchors",
+        "sensors"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "startedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "declared": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "revision",
+            "artifactSha256",
+            "preconditionsSha256",
+            "resetId",
+            "browserVersion",
+            "origin"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "artifactSha256": {
+              "$ref": "#/$defs/hash"
+            },
+            "preconditionsSha256": {
+              "$ref": "#/$defs/hash"
+            },
+            "resetId": {
+              "$ref": "#/$defs/uuid"
+            },
+            "browserVersion": {
+              "type": "string",
+              "pattern": "^\\d{1,4}(?:\\.\\d{1,6}){3}$"
+            },
+            "origin": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": {
+                  "enum": ["fresh", "reproduction"]
+                },
+                "originalRunId": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "originalSha256": {
+                  "$ref": "#/$defs/hash"
+                }
+              },
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "fresh"
+                  }
+                }
+              },
+              "then": {
+                "maxProperties": 1
+              },
+              "else": {
+                "required": ["originalRunId", "originalSha256"]
+              }
+            }
+          }
+        },
+        "stimulus": {
+          "const": "one trusted primary mouse click, detail 1, no modifiers"
+        },
+        "identity": {
+          "const": "button[aria-label] exact UTF-8 SHA-256"
+        },
+        "button": {
+          "$ref": "#/$defs/hash"
+        },
+        "effects": {
+          "const": "data-witness exact UTF-8 SHA-256; requested first, then companions"
+        },
+        "anchors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/hash"
+          },
+          "uniqueItems": true
+        },
+        "sensors": {
+          "const": "chromium-light-dom-box.v1+click-capture.v1+window-exceptions.v1"
+        }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scopeDigest", "before", "after", "action", "errors", "elapsedMs", "clickMs"],
+      "properties": {
+        "scopeDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "before": {
+          "$ref": "#/$defs/frame"
+        },
+        "after": {
+          "$ref": "#/$defs/frame"
+        },
+        "action": {
+          "enum": ["not_observed", "delivered", "mismatch", "multiple"]
+        },
+        "errors": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["beforeClick", "afterClick", "rejectionsBefore", "rejectionsAfter"],
+          "properties": {
+            "beforeClick": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "afterClick": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "rejectionsBefore": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "rejectionsAfter": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          }
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        },
+        "clickMs": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 30000
+        }
+      }
+    },
+    "finishedAt": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "limits": {
+      "const": "Historical claims only. No authenticity, current state, causality, behavioral proof or permission. Light DOM box visibility, not pixels or occlusion. Window exceptions only within the sample; silence is not success. No other effects checked."
+    },
+    "contentDigest": {
+      "$ref": "#/$defs/digest"
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "format": "date-time"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "state": {
+      "enum": ["visible", "hidden", "absent", "ambiguous", "unavailable"]
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["button", "enabled", "effects", "width", "height"],
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/state"
+        },
+        "enabled": {
+          "type": ["boolean", "null"]
+        },
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/state"
+          }
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        }
+      }
+    }
+  }
+}

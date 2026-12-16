@@ -18,6 +18,7 @@ if (
   !["capabilities", "doctor", "help"].includes(args[0]) &&
   !args.includes("inspect") &&
   !args.includes("plan") &&
+  !args.includes("witness") &&
   !args.includes("explain") &&
   !args.includes("--help") &&
   !args.includes("-h")
@@ -48,7 +49,7 @@ const {
   toErrorEnvelope,
 } = await import(runtimeModuleUrl("index.js"));
 
-const { program, command, savedResult } = createCliParser(VERSION);
+const { program, command, savedResult, witnessUsage } = createCliParser(VERSION);
 const { captureError, captureResult, invalidUsage, lastResult } = savedResult;
 const captureFlags = args.filter((arg) => /^--(capture|retain-last)(=|$)/.test(arg));
 const wantsCapture = captureFlags.length > 0;
@@ -56,6 +57,9 @@ const wantsCapture = captureFlags.length > 0;
 // Commander normally echoes unknown options, which could be hostile directory names.
 command("inspect").configureOutput({
   writeErr() {
+    if (args[0] === "witness") {
+      exitWithError(witnessUsage(), null, "", { json: args.includes("--json") });
+    }
     if (args[0] === "explain" || wantsCapture) {
       exitWithError(invalidUsage(args[0] === "explain"), null, "", { json: args.includes("--json") });
     }
@@ -530,6 +534,6 @@ command("report").action(async () => {
 
 program.parseAsync(process.argv).catch((error) => {
   exitWithError(error, null, "Command failed!", {
-    json: ["inspect", "plan", "explain"].includes(args[0]) && args.includes("--json"),
+    json: ["inspect", "plan", "explain", "witness"].includes(args[0]) && args.includes("--json"),
   });
 });

@@ -15,6 +15,13 @@ export function declareCli(version: string) {
     return pin;
   };
   program
+    .command("witness <action> <file>")
+    .allowExcessArguments(false)
+    .description("Offline browser witness: inspect content or verify against independent pins")
+    .option("--run-id <uuid>", "Trusted original witness run ID (verify only, required)", once)
+    .option("--sha256 <hex>", "Trusted original file SHA-256 (verify only, required)", once)
+    .option("--json", "Print a versioned historical report, never a behavioral verdict");
+  program
     .command("explain [file]")
     .allowExcessArguments(false)
     .description("Explain one saved test result offline; never retry or consult receipts")

@@ -22,6 +22,7 @@ Options:
   -h, --help                                 display help for command
 
 Commands:
+  witness [options] <action> <file>          [supported] Offline browser witness: inspect content or verify against independent pins
   explain [options] [file]                   [supported] Explain one saved test result offline; never retry or consult receipts
   plan [options] [directory]                 [supported] Plan a test without running tools, granting permission or touching targets
   inspect [options] [directory]              [supported] Read bounded static project hints under . without running project code
@@ -40,6 +41,29 @@ Commands:
   help [command]                             display help for command
 
 Start with capabilities --json for static support. Use doctor for separate runtime checks.
+```
+
+## `test-capabilities witness`
+
+```text
+Usage: test-capabilities witness [options] <action> <file>
+
+[supported] Offline browser witness: inspect content or verify against
+independent pins
+
+Options:
+  --run-id <uuid>  [supported] Trusted original witness run ID (verify only,
+                   required)
+  --sha256 <hex>   [supported] Trusted original file SHA-256 (verify only,
+                   required)
+  --json           [supported] Print a versioned historical report, never a
+                   behavioral verdict
+  -h, --help       display help for command
+
+  Effect: read_only - One local witness file; no target, receipt or config access.
+  Needs: inspect FILE or verify FILE --run-id UUID --sha256 HEX; safe leaf in current directory, regular file up to 16 KiB, no links.
+  Limit: Inspect checks internal consistency; verify also checks supplied pins. Neither authenticates claims, proves behavior nor grants permission.
+  Next: Use independent trusted pins, never the file's own digest. Stop on uncertainty; never retry.
 ```
 
 ## `test-capabilities explain`

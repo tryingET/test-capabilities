@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.witness-report.v1.schema.json",
+  "description": "Historical read result, never permission. Pointers relative to witness. Refusals use the CLI error envelope instead.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "mode",
+    "effect",
+    "authorization",
+    "integrity",
+    "pins",
+    "attribution",
+    "behavioralProof",
+    "freshness",
+    "fileSha256",
+    "witness",
+    "reach",
+    "missing",
+    "references",
+    "limits",
+    "nextStep"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "testcapabilities.witness-report.v1"
+    },
+    "mode": {
+      "enum": ["inspect", "verify"]
+    },
+    "effect": {
+      "const": "read_only"
+    },
+    "authorization": {
+      "const": "not_granted"
+    },
+    "integrity": {
+      "const": "internally_consistent"
+    },
+    "pins": {
+      "enum": ["matched_supplied", "not_checked"]
+    },
+    "attribution": {
+      "const": "declared_not_authenticated"
+    },
+    "behavioralProof": {
+      "const": "not_established"
+    },
+    "freshness": {
+      "const": "historical"
+    },
+    "fileSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "witness": {
+      "$ref": "testcapabilities.witness.v1.schema.json"
+    },
+    "reach": {
+      "enum": ["observed_delivery", "not_established"]
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      }
+    },
+    "references": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "exceptions", "before", "after", "effects"],
+      "properties": {
+        "action": {
+          "const": "/sample/action"
+        },
+        "exceptions": {
+          "const": "/sample/errors"
+        },
+        "before": {
+          "const": "/sample/before"
+        },
+        "after": {
+          "const": "/sample/after"
+        },
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "identity", "before", "after"],
+            "properties": {
+              "role": {
+                "enum": ["requested", "companion"]
+              },
+              "identity": {
+                "type": "string",
+                "pattern": "^/scope/anchors/[0-4]$"
+              },
+              "before": {
+                "type": "string",
+                "pattern": "^/sample/before/effects/[0-4]$"
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^/sample/after/effects/[0-4]$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "limits": {
+      "const": "Historical claims only. No authenticity, current state, causality, behavioral proof or permission. Light DOM box visibility, not pixels or occlusion. Window exceptions only within the sample; silence is not success. No other effects checked."
+    },
+    "nextStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "instruction"],
+      "properties": {
+        "actor": {
+          "const": "operator"
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

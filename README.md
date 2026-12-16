@@ -189,6 +189,43 @@ the final newline. From the independent stderr JSON record retrieve `runId` as `
   Compare pins independently. The next CLI test can invalidate it even without opt-in. Pending
   means stop. No global history. Plain `test --json` is sensitive and not explainable this way.
 
+## Hand off one disposable browser observation
+
+Use the packed [Open example](examples/demo/witness.mjs) with an **already isolated**
+Chromium page. No account, secrets, network, unrelated tabs or live profile. Set public
+fixture content on a fresh top-level `about:blank`: one enabled native button with
+`aria-label="Open"`, a `data-witness="Panel"` element and a `data-witness="Hint"`
+companion. Each must be unique; use a hidden element, not a missing one, to observe hidden.
+Call `observeOpen(page,declared,clickOnce)` with a Playwright-style page and your own
+separately authorized single primary mouse click plus bounded wait. No automatic retries.
+The example skips input if the initial scope isn't ready. On uncertainty, stop and
+preserve evidence. Dispose of the entire fixture afterwards, even on failure.
+
+Supply `declared` from the fixture owner: full lowercase Git `revision`, `artifactSha256`
+of fixture bytes, `preconditionsSha256` of the agreed reset, viewport and timing recipe
+(all digests lowercase hex), fresh per-reset UUIDv4 `resetId`, four-part `browserVersion`
+and `origin` with `kind` set to `fresh`. For an intentional independent reproduction,
+use `reproduction` with `originalRunId` and `originalSha256`. These are **claims**.
+Use only public inputs: hashes can be guessed. No screenshots, exception text or raw DOM.
+
+The example returns canonical [witness](schemas/testcapabilities.witness.v1.schema.json)
+`bytes` and separate `pins`; nothing is saved automatically. If approved, store bytes
+verbatim (no newline) in a new private file. Deliver pins through an independent trusted
+channel. In a trusted local inbox, use a plain regular file (safe leaf name, no links,
+16 KiB maximum). With the original trusted run ID and file SHA-256, offline:
+
+```bash
+"$tc" witness inspect sample.json
+"$tc" witness verify sample.json --run-id "${run_id:?}" --sha256 "${sha256:?}" --json
+```
+
+Inspection checks consistency only. Verification checks both supplied pins; never copy
+pins from inspection or the file itself. Neither authenticates the observer nor proves
+behavior or grants permission. Check [report](schemas/testcapabilities.witness-report.v1.schema.json)
+`missing`, action, before/after visibility and exception counts; even a matching file
+can record no click or a missing sensor. Historical light-DOM boxes, not pixels, and
+only window exceptions during the sample. No comparison, target access or recovery.
+
 ## Capability Contract
 
 **Effective targets.** A URL `--target` replaces only `targets.web`. It needs an enabled `surf`
@@ -234,6 +271,7 @@ denominator; a fuzzer alone cannot verify a run (test exit 1).
 
 | Surface | Status | Notes |
 |---------|--------|-------|
+| `witness` command | Implemented | Offline inspection or pinned verification of one opt-in browser observation, not behavioral proof |
 | `explain` command | Implemented | Read a pinned file or the private opt-in project result without running checks or consulting receipts |
 | `capabilities` command | Implemented | Static command, flag and sensor catalog; no runtime probes or run envelope |
 | `doctor` command | Implemented | Zero-external-dependency package and environment diagnostics; optional surf CLI/Bombadil-compatible runtimes warn when absent instead of failing; a found surf CLI is probed for version, mechanisms and `surf doctor` socket/manifest state |

@@ -30,6 +30,8 @@ import {
   invalidUsage,
 } from "./saved-result.js";
 
+import { readWitness, witnessText, witnessUsage } from "./witness-reader.js";
+
 export const CAPABILITIES_SCHEMA_VERSION = "testcapabilities.capabilities.v1";
 
 interface Flag {
@@ -157,6 +159,23 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       support: "unsupported",
       effect: null,
       flags: action ? [] : parser.options.map((option) => flag(option, "unsupported")),
+    };
+  if (command === "witness")
+    return {
+      ...base,
+      kind: "static",
+      support: "supported",
+      effect: {
+        effect: "read_only",
+        reason: "One local witness file; no target, receipt or config access.",
+      },
+      prerequisites:
+        "inspect FILE or verify FILE --run-id UUID --sha256 HEX; safe leaf in current directory, regular file up to 16 KiB, no links.",
+      evidenceLimit:
+        "Inspect checks internal consistency; verify also checks supplied pins. Neither authenticates claims, proves behavior nor grants permission.",
+      nextCheck:
+        "Use independent trusted pins, never the file's own digest. Stop on uncertainty; never retry.",
+      flags: parser.options.map((option) => flag(option, "supported")),
     };
   if (command === "explain")
     return {
@@ -322,7 +341,10 @@ function human(catalog: CapabilityDiscovery) {
   for (const route of catalog.routes) {
     const name = route.action ? `${route.command} ${route.action}` : route.command;
     lines.push(`${name} ${label(route)}`);
-    if (route.kind === "operation" || ["inspect", "plan", "explain"].includes(route.command))
+    if (
+      route.kind === "operation" ||
+      ["inspect", "plan", "explain", "witness"].includes(route.command)
+    )
       lines.push(detail(route));
   }
   lines.push("", "Sensors:");
@@ -382,6 +404,10 @@ export function createCliParser(version: string) {
   command("capabilities").action((options) => {
     console.log(options.json ? JSON.stringify(catalog, null, 2) : human(catalog));
   });
+  command("witness").action((mode, file, options) => {
+    const report = readWitness(mode, file, options);
+    console.log(options.json ? JSON.stringify(report, null, 2) : witnessText(report));
+  });
   command("explain").action((file, options) => {
     const { last, json, runId, sha256 } = options;
     if (
@@ -404,6 +430,7 @@ export function createCliParser(version: string) {
   return {
     program,
     command,
+    witnessUsage,
     savedResult: { captureError, captureResult, invalidUsage, lastResult },
   };
 }

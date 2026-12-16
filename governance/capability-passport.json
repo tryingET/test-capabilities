@@ -390,6 +390,25 @@
       "notes": "Compatibility syntax only; invocation fails closed. No implementation or evidence. Choose a supported route from capabilities."
     },
     {
+      "id": "cli:witness",
+      "name": "witness command",
+      "surface_kind": "cli-command",
+      "presence_state": "present",
+      "support_state": "supported",
+      "verification_state": "verified",
+      "evidence": {
+        "tests": ["tests/witness_contract.test.mjs", "scripts/witness-browser-proof.mjs"],
+        "commands": ["npm test", "test-capabilities witness --help"]
+      },
+      "attach_points": [
+        "src/core/witness.ts",
+        "src/core/browser-witness.ts",
+        "src/core/witness-reader.ts"
+      ],
+      "activation_requirements": [],
+      "notes": "inspect FILE or verify FILE --run-id UUID --sha256 HEX; safe leaf in current directory, regular file up to 16 KiB, no links. Inspect checks internal consistency; verify also checks supplied pins. Neither authenticates claims, proves behavior nor grants permission. Use independent trusted pins, never the file's own digest. Stop on uncertainty; never retry."
+    },
+    {
       "id": "kernel:mutation-ledger",
       "name": "effect classes, mutation receipts and the in-doubt interlock",
       "surface_kind": "kernel",

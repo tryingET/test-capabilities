@@ -27,6 +27,7 @@ export type OperationStatus = "implemented" | "unsupported";
 export type CliCommand =
   | "capabilities"
   | "inspect"
+  | "witness"
   | "explain"
   | "plan"
   | "test"

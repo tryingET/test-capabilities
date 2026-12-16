@@ -99,6 +99,7 @@ export {
   JS_MUTATION_SIGNALS,
   SESSION_LIFECYCLE_EFFECT,
 } from "./core/browser-session.js";
+export { type BrowserWitnessRequest, beginBrowserWitness } from "./core/browser-witness.js";
 export { canonicalDigest, canonicalJson } from "./core/canonical-json.js";
 export {
   assertSupportedCliCommand,
@@ -411,6 +412,11 @@ export {
   SurfSession,
   settleSurfAttempt,
 } from "./core/surf-session.js";
+export {
+  type BrowserWitness,
+  WITNESS_REPORT_VERSION,
+  WITNESS_SCHEMA_VERSION,
+} from "./core/witness.js";
 export type {
   ElementSnapshot,
   HealingContext,

@@ -56,6 +56,10 @@ function capabilityEntry({
 }
 
 const commandEvidence = {
+  witness: {
+    tests: ["tests/witness_contract.test.mjs", "scripts/witness-browser-proof.mjs"],
+    commands: ["npm test", "test-capabilities witness --help"],
+  },
   explain: {
     tests: [
       "tests/explain_contract.test.mjs",
@@ -209,22 +213,24 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
       verificationState: status === "implemented" ? "verified" : "contract_only",
       evidence: commandEvidence[command],
       attachPoints:
-        command === "explain"
-          ? [
-              "src/core/saved-result.ts",
-              "src/core/last-result.ts",
-              "src/core/determination.ts",
-              "bin/test-capabilities",
-            ]
-          : command === "plan"
+        command === "witness"
+          ? ["src/core/witness.ts", "src/core/browser-witness.ts", "src/core/witness-reader.ts"]
+          : command === "explain"
             ? [
-                "src/core/operations/plan.ts",
-                "src/core/operations/doctor-test.ts",
-                "src/core/inspect.ts",
+                "src/core/saved-result.ts",
+                "src/core/last-result.ts",
+                "src/core/determination.ts",
+                "bin/test-capabilities",
               ]
-            : command === "inspect"
-              ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
-              : ["src/core/operations.ts", "src/core/capabilities.ts"],
+            : command === "plan"
+              ? [
+                  "src/core/operations/plan.ts",
+                  "src/core/operations/doctor-test.ts",
+                  "src/core/inspect.ts",
+                ]
+              : command === "inspect"
+                ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
+                : ["src/core/operations.ts", "src/core/capabilities.ts"],
       notes: guidance(route, commandNotes[command]),
     }),
   );

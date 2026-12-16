@@ -130,6 +130,7 @@ function fixture(t) {
 test("capture binds one observed CLI step without payload, paths, agents, stderr or a second call", (t) => {
   const f = fixture(t);
   const { args, runId, observed, determination, report } = f.roundTrip("verified");
+  f.refuse(["witness", "inspect", "result", "--json"], "witness_schema");
   assert.equal(determination.basis, "evidence");
   assert.deepEqual(observed.steps, [{ source: "cli", class: "success", basis: "evidence" }]);
   assert.deepEqual(observed.issues, []);
