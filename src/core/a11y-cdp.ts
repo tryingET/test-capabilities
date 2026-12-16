@@ -442,12 +442,12 @@ export async function readAxForest(connection: CdpConnection): Promise<AxForestR
       sessionId,
     );
   const read = new Set<string>();
+  const unreadFrame = (entry: (typeof connection.attached)[number]) =>
+    entry.type === "iframe" && !read.has(entry.sessionId);
   const deadline = Date.now() + FRAME_WAIT_MS;
   await autoAttach(true);
   for (;;) {
-    const fresh = connection.attached.filter(
-      (entry) => entry.type === "iframe" && !read.has(entry.sessionId),
-    );
+    const fresh = connection.attached.filter(unreadFrame);
     for (const entry of fresh) {
       read.add(entry.sessionId);
       const frame = `f${forest.length}`;
@@ -477,6 +477,10 @@ export async function readAxForest(connection: CdpConnection): Promise<AxForestR
       continue;
     }
     const pending = await unattachedFrameTargets(connection, sessions);
+    // A session attached during discovery is no longer pending, but we have not read it.
+    if (connection.attached.some(unreadFrame)) {
+      continue;
+    }
     if (pending.length === 0) {
       break;
     }

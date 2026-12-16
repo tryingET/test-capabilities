@@ -189,6 +189,51 @@ test("frames are read as soon as every one has attached; a late one is waited fo
   assert.ok(named.elapsed < 2600, `the wait is bounded: ${Math.round(named.elapsed)} ms`);
 });
 
+for (const during of ["Page.getFrameTree", "Target.getTargets"]) {
+  test(`a frame attaching during ${during} discovery is read exactly once`, async () => {
+    const page = treeFromCapture(LOCAL);
+    const player = page.frames[0];
+    const child = { targetId: "C", parentFrameId: "P", type: "iframe", url: player.url };
+    const attached = [];
+    const reads = [];
+    let discovering = false;
+    let polls = 0;
+    const connection = {
+      attached,
+      async send(method, _params, sessionId) {
+        // Deliver the notification after the reader checked for new sessions but before
+        // the discovery response. No timer or scheduler luck is needed to hit the race.
+        if (discovering && method === during && !attached.length) {
+          attached.push({ ...child, sessionId: "player" });
+        }
+        switch (method) {
+          case "Target.setAutoAttach":
+            discovering = true;
+            return {};
+          case "Accessibility.getFullAXTree":
+            reads.push(sessionId);
+            return { nodes: sessionId ? player.nodes : page.nodes };
+          case "Page.getFrameTree": {
+            const frame = sessionId ? { id: "C", url: player.url } : { id: "P", url: LOCAL_URL };
+            return { frameTree: { frame } };
+          }
+          case "Target.getTargets":
+            assert.ok(++polls <= 3, "discovery must settle");
+            return { targetInfos: [child] };
+          default:
+            assert.fail(`unexpected ${method}`);
+        }
+      },
+    };
+    const { forest, sessions } = await cdp.readAxForest(connection);
+    assert.equal(attached.length, 1);
+    assert.deepEqual(reads, [undefined, "player"]);
+    assert.equal(forest.length, 2);
+    assert.equal(sessions[forest[1].frame], "player");
+    assert.ok(forest[1].nodes.some((node) => node.name?.value === "Play"));
+  });
+}
+
 test("the check reader gives the evaluator real visible/text/attr readings, in-frame too", async (t) => {
   const tree = treeFromCapture(LOCAL);
   const playNode = tree.frames[0].nodes.find((node) => node.name?.value === "Play");
