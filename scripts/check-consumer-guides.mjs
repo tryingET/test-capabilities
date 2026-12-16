@@ -50,6 +50,11 @@ export function checkGuidePackage(root, packedFiles) {
     "bin/test-capabilities",
     "test-capabilities.yaml",
     "examples/demo/witness.mjs",
+    "examples/demo/pairs.mjs",
+    "examples/demo/pair-fixtures.mjs",
+    "examples/demo/pair-pipe.mjs",
+    "schemas/testcapabilities.pairs.v1.schema.json",
+
     "schemas/testcapabilities.contrast.v1.schema.json",
     "schemas/testcapabilities.contrast-readiness.v1.schema.json",
     "schemas/testcapabilities.witness.v1.schema.json",

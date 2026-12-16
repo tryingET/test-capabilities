@@ -20,6 +20,9 @@ test("onboarding and agent instructions match the closed command inventory and c
 for (const [file, from, to] of [
   ["README.md", `--expect-plan="\${digest:?}"`, `--trust-plan="\${digest:?}"`],
   ["README.md", "doctor --for contrast", "doctor --for test"],
+  ["README.md", " --authorize-disposable-series", ""],
+  ["README.md", "Never retry a series.", "Retry a series."],
+
   ["README.md", "plan --for contrast", "plan"],
   ["README.md", "--before-sha256", "--after-sha256"],
   ["README.md", "Never copy pins from a report.", "Copy pins from a report."],

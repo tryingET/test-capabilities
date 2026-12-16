@@ -530,6 +530,7 @@ export function checkSchemas(root, replacement) {
     "testcapabilities.saved-result.v1.schema.json",
     "testcapabilities.witness.v1.schema.json",
     "testcapabilities.witness-report.v1.schema.json",
+    "testcapabilities.pairs.v1.schema.json",
     "testcapabilities.contrast.v1.schema.json",
     "testcapabilities.contrast-readiness.v1.schema.json",
     "testcapabilities.explain.v1.schema.json",

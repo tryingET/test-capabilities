@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.pairs.v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "scenario",
+    "outcome",
+    "reason",
+    "effect",
+    "authorization",
+    "repeatability",
+    "budgets",
+    "recipe",
+    "evidence",
+    "contrast",
+    "nextStep",
+    "limits"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "testcapabilities.pairs.v1"
+    },
+    "scenario": {
+      "enum": [null, "correction", "suppression", "incidental", "self", "disagreement", "missing"]
+    },
+    "outcome": {
+      "enum": ["STOPPED", "DIFFERENT", "NO_DIFFERENCE_SEEN", "UNSTABLE", "INCOMPARABLE"]
+    },
+    "reason": {
+      "enum": [
+        "invocation_refused",
+        "unsafe_reset",
+        "receipt_unconfirmed",
+        "reset_unconfirmed",
+        "sample_unconfirmed",
+        "evidence_conflict",
+        "shutdown_unconfirmed",
+        "comparison_unconfirmed",
+        "prerequisite_gap",
+        "disagreement",
+        "repeated_samples"
+      ]
+    },
+    "effect": {
+      "enum": ["none", "records_only", "browser_or_input_possible", "disposable_series_recorded"]
+    },
+    "authorization": {
+      "const": "not_granted"
+    },
+    "repeatability": {
+      "enum": ["not_established", "disagreed", "agreed_in_sample"]
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slots", "browserMs", "readerMs"],
+      "properties": {
+        "slots": {
+          "const": 4
+        },
+        "browserMs": {
+          "const": 12000
+        },
+        "readerMs": {
+          "const": 5000
+        }
+      }
+    },
+    "recipe": {
+      "$ref": "#/$defs/recipe"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      },
+      "minItems": 0,
+      "maxItems": 4
+    },
+    "contrast": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["file", "sha256", "outcome"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^contrast-[234]\\.json$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "outcome": {
+          "enum": ["DIFFERENT", "NO_DIFFERENCE_SEEN", "UNSTABLE", "INCOMPARABLE"]
+        }
+      }
+    },
+    "nextStep": {
+      "type": "string",
+      "minLength": 1
+    },
+    "limits": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reset", "viewport", "start", "target", "anchors", "mouse", "waitMs", "noise"],
+      "properties": {
+        "reset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "viewport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height", "deviceScaleFactor", "mobile"],
+          "properties": {
+            "width": {
+              "const": 800
+            },
+            "height": {
+              "const": 600
+            },
+            "deviceScaleFactor": {
+              "const": 1
+            },
+            "mobile": {
+              "type": "boolean",
+              "enum": [false]
+            }
+          }
+        },
+        "start": {
+          "type": "array",
+          "items": {
+            "enum": ["visible", "hidden"]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "target": {
+          "const": "Open"
+        },
+        "anchors": {
+          "type": "array",
+          "items": {
+            "enum": ["Panel", "Hint"]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "mouse": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "button", "clickCount", "modifiers"],
+          "properties": {
+            "x": {
+              "const": 40
+            },
+            "y": {
+              "const": 25
+            },
+            "button": {
+              "const": "left"
+            },
+            "clickCount": {
+              "const": 1
+            },
+            "modifiers": {
+              "enum": [0]
+            }
+          }
+        },
+        "waitMs": {
+          "const": 100
+        },
+        "noise": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot",
+        "id",
+        "targetId",
+        "reset",
+        "domSha256",
+        "revision",
+        "artifactSha256",
+        "preconditionsSha256",
+        "resetId",
+        "browserVersion",
+        "origin",
+        "before",
+        "after",
+        "action",
+        "runId",
+        "sha256"
+      ],
+      "properties": {
+        "slot": {
+          "enum": ["before1", "after1", "before2", "after2"]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9-]{36}-[12]$"
+        },
+        "targetId": {
+          "type": "string",
+          "pattern": "^[A-F0-9]{32}$"
+        },
+        "reset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["interfaces", "namespace", "profile", "entries"],
+          "properties": {
+            "interfaces": {
+              "type": "array",
+              "items": {
+                "const": "lo"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "namespace": {
+              "type": "string",
+              "pattern": "^net:\\[[0-9]+\\]$"
+            },
+            "profile": {
+              "type": "string",
+              "pattern": "^/proof/[a-f0-9-]{36}$"
+            },
+            "entries": {
+              "enum": [0]
+            }
+          }
+        },
+        "domSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "artifactSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "preconditionsSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "resetId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "browserVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+){3}$"
+        },
+        "origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "fresh"
+            }
+          }
+        },
+        "before": {
+          "$ref": "#/$defs/direct"
+        },
+        "after": {
+          "$ref": "#/$defs/direct"
+        },
+        "action": {
+          "enum": ["delivered", "not_observed"]
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "direct": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unique", "events", "exceptions", "frame"],
+      "properties": {
+        "unique": {
+          "const": true
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "enum": ["mousedown", "mouseup", "click"]
+          },
+          "minItems": 0,
+          "maxItems": 3
+        },
+        "exceptions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["button", "enabled", "effects", "width", "height"],
+          "properties": {
+            "button": {
+              "enum": ["visible", "hidden"]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "effects": {
+              "type": "array",
+              "items": {
+                "enum": ["visible", "hidden"]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

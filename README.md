@@ -279,6 +279,49 @@ Index 0 is requested; other indices are companions. Compare initial to final box
 button state; event counts cover separate pre-click and post-click intervals. Incidental
 DOM IDs are not observed. Semantic hashes must match exactly. Timing is shown, not scored.
 
+### Separate opt-in: disposable Open pairs
+
+This **acts**, unlike the offline commands. Development controls only, not a study.
+Use only with separate authorization for this entire fixed series, in a new private
+local directory (non-root owner, mode 0700, one writer, durable storage, only the
+trusted offline installation's `node_modules` from above). Use a clean environment.
+Requires Linux with trusted system Node, bubblewrap at `/usr/bin/bwrap`, user
+namespaces and `/usr/lib/chromium/chromium`. Chromium's own sandbox is disabled
+**inside** the disposable namespace. Never use live inputs or substitute targets.
+
+```bash
+node node_modules/test-capabilities/examples/demo/pairs.mjs correction --authorize-disposable-series --json
+```
+
+One invocation reserves `pairs/` exclusively. Before 1, after 1, before 2, after 2:
+new loopback-only namespace and empty tmpfs profile per slot, no host page or port,
+only embedded HTML on a fresh blank page. The revision is the reproducible Git root
+commit of that fixture's `index.html`, **not** the installed package revision. Check the
+artifact SHA-256, rendered DOM digest before instrumentation, reset, target and
+starting boxes in each `.start`. From 800×600, Panel hidden and Hint visible, at most
+one trusted primary click on Open at (40,25) per slot. Wait 100 ms after dispatch;
+12 s per browser and 5 s per offline comparison. Capture and target listeners must
+agree on delivery. Check box state against layout and window errors against runtime
+exceptions. No pixel, later-event, persistence or general correctness claim.
+
+The collector passes producer pins directly to offline contrast. Keep stderr private
+and separate: one JSON pin per reconciled observation, in order (file, side, runId,
+sha256). Protect the original stream independently of the files. Never reconstruct
+it from a report. A partial stream is not a completed series. Only fresh inputs:
+no exploration, replay, file selection or recovery. Random button IDs (round suffix)
+and timings are recorded but excluded; semantic anchors are exact. No majority vote.
+Other separately authorized controls are `suppression` (look for a still-hidden panel),
+`incidental` (ID variation), `self` (A/A), `disagreement` (deliberately ID-sensitive)
+and `missing` (disabled; no dispatch there). Names are not evidence.
+
+Read `pairs/summary.txt` and [report](schemas/testcapabilities.pairs.v1.schema.json)
+`pairs/report.json` from the same act. Omitting the last switch selects human output
+instead. Match every slot's witness and direct observations to the cited contrast rows.
+Exit 0 means the samples repeated, even if broken. Exit 1 includes refusal, missing
+delivery and disagreement. Stop on any uncertainty, including incomplete output.
+Preserve the lock, intent records, originals and independent pins. Never retry a series.
+No output authenticates itself or authorizes another action.
+
 ## Capability Contract
 
 **Effective targets.** A URL `--target` replaces only `targets.web`. It needs an enabled `surf`

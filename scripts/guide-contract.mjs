@@ -84,6 +84,8 @@ const noRetry = "Never retry or supersede.";
 
 // In order, including duplicates. Keep setup and redirection guards: checking only the
 // command prefix would accept a new flag, dropped pin, second run or different target.
+export const pairsCommand =
+  "node node_modules/test-capabilities/examples/demo/pairs.mjs correction --authorize-disposable-series --json";
 export const guides = {
   "README.md": {
     shell: [
@@ -110,6 +112,7 @@ export const guides = {
           ),
         ),
       ),
+      pairsCommand,
     ],
     inline: [
       "npm ci",
@@ -157,6 +160,7 @@ export const guides = {
       "Neither compares outcomes or grants permission.",
       "Never copy pins from a report.",
       "A difference can still be broken.",
+      "Never retry a series.",
       "No difference seen is not equivalence.",
       "fake Surf",
     ],
