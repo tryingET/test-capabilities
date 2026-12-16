@@ -25,7 +25,7 @@ Commands:
   contrast [options]                         [supported] Compare pinned browser observations offline, never judge correctness
   witness [options] <action> <file>          [supported] Offline browser witness: inspect content or verify against independent pins
   explain [options] [file]                   [supported] Explain one saved test result offline; never retry or consult receipts
-  plan [options] [directory]                 [supported] Plan a test without running tools, granting permission or touching targets
+  plan [options] [directory]                 [supported] Plan a test or contrast without running tools, granting permission or touching targets
   inspect [options] [directory]              [supported] Read bounded static project hints under . without running project code
   capabilities [options]                     [supported] List static support, effects and limits without probing
   doctor [options]                           [supported] Run zero-external-dependency package and environment diagnostics
@@ -54,17 +54,17 @@ correctness
 
 Options:
   --before <file>         [supported] Before witness leaf (required; repeat for
-                          reset samples) (default: [])
+                          reset samples)
   --after <file>          [supported] After witness leaf (required; repeat for
-                          reset samples) (default: [])
+                          reset samples)
   --before-run-id <uuid>  [supported] Trusted run ID for each before file, in
-                          order (default: [])
+                          order
   --before-sha256 <hex>   [supported] Trusted file SHA-256 for each before
-                          file, in order (default: [])
+                          file, in order
   --after-run-id <uuid>   [supported] Trusted run ID for each after file, in
-                          order (default: [])
+                          order
   --after-sha256 <hex>    [supported] Trusted file SHA-256 for each after file,
-                          in order (default: [])
+                          in order
   --json                  [supported] Print a versioned contrast report
   -h, --help              display help for command
 
@@ -127,19 +127,33 @@ Options:
 ```text
 Usage: test-capabilities plan [options] [directory]
 
-[supported] Plan a test without running tools, granting permission or touching
-targets
+[supported] Plan a test or contrast without running tools, granting permission
+or touching targets
 
 Options:
-  -c, --config <file>  [supported] Use an explicit trusted configuration
-                       instead of project hints
-  --json               [supported] Print the versioned static test plan
-  -h, --help           display help for command
+  --for <operation>       [supported] contrast: offline prerequisites only; no
+                          config or directory
+  -c, --config <file>     [supported] Use an explicit trusted configuration
+                          instead of project hints
+  --json                  [supported] Print a versioned plan
+  --before <file>         [supported] Only --for contrast: Before witness leaf
+                          (required; repeat for reset samples)
+  --after <file>          [supported] Only --for contrast: After witness leaf
+                          (required; repeat for reset samples)
+  --before-run-id <uuid>  [supported] Only --for contrast: Trusted run ID for
+                          each before file, in order
+  --before-sha256 <hex>   [supported] Only --for contrast: Trusted file SHA-256
+                          for each before file, in order
+  --after-run-id <uuid>   [supported] Only --for contrast: Trusted run ID for
+                          each after file, in order
+  --after-sha256 <hex>    [supported] Only --for contrast: Trusted file SHA-256
+                          for each after file, in order
+  -h, --help              display help for command
 
-  Effect: read_only - Local project hints OR trusted config, executable metadata and receipt checks. No probes.
-  Needs: Choose a trusted --config file OR a directory under . as for inspect.
+  Effect: read_only - Project hints, config + receipt checks OR witness files only for contrast. No probes.
+  Needs: Choose a trusted --config file OR a directory under . as for inspect. For offline --for contrast use only --before/--after witness leaves; independent pins required for ready.
   Limit: No permission, execution or target proof. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically.
-  Next: Resolve stop reasons. Verify scope and get separate authorization before any test.
+  Next: Resolve stop reasons. Contrast: check original pins and scope independently. Tests need separate authorization.
 ```
 
 ## `test-capabilities inspect`
@@ -234,19 +248,31 @@ Usage: test-capabilities doctor [options]
 [supported] Run zero-external-dependency package and environment diagnostics
 
 Options:
-  -c, --config <file>    [supported] Validate a config and inspect its
-                         effective mutation receipt store
-  -t, --target <target>  [supported] Resolve a CLI command/path or validate a
-                         web URL without executing it
-  --for <operation>      [supported] Check test prerequisites with --config
-                         (not permission or target proof)
-  --json                 [supported] Print machine-readable diagnostics
-  -h, --help             display help for command
+  -c, --config <file>     [supported] Validate a config and inspect its
+                          effective mutation receipt store
+  -t, --target <target>   [supported] Resolve a CLI command/path or validate a
+                          web URL without executing it
+  --for <operation>       [supported] test with --config, or contrast offline
+                          with --before and --after (no probes)
+  --json                  [supported] Print machine-readable diagnostics
+  --before <file>         [supported] Only --for contrast: Before witness leaf
+                          (required; repeat for reset samples)
+  --after <file>          [supported] Only --for contrast: After witness leaf
+                          (required; repeat for reset samples)
+  --before-run-id <uuid>  [supported] Only --for contrast: Trusted run ID for
+                          each before file, in order
+  --before-sha256 <hex>   [supported] Only --for contrast: Trusted file SHA-256
+                          for each before file, in order
+  --after-run-id <uuid>   [supported] Only --for contrast: Trusted run ID for
+                          each after file, in order
+  --after-sha256 <hex>    [supported] Only --for contrast: Trusted file SHA-256
+                          for each after file, in order
+  -h, --help              display help for command
 
   Effect: read_only - reads package, config and receipt metadata; may probe Surf, explicit Bombadil and loopback CDP
-  Needs: Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe.
+  Needs: Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe. For --for contrast use only --before/--after witness leaves; no probes, independent pins required for ready.
   Limit: Preflight only; missing optional tools may only warn. No target execution or permission.
-  Next: Inspect individual checks and the effective receipt store before selecting a sensor.
+  Next: Contrast: check original pins and scope independently. For tests inspect checks and the receipt store before selecting a sensor.
 ```
 
 ## `test-capabilities demo`

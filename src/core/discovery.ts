@@ -1,8 +1,9 @@
 import type { Command, Option } from "commander";
 import { z } from "zod";
 import { CAPABILITY_MATRIX } from "./capabilities.js";
-import { declareCli } from "./cli-parser.js";
+import { contrastFlag, declareCli } from "./cli-parser.js";
 import { contrastText, contrastUsage, readContrast } from "./contrast-reader.js";
+import { contrastReadiness } from "./contrast-readiness.js";
 import {
   type Guidance,
   operations,
@@ -125,7 +126,7 @@ function operationFlags(
     const key = option.attributeName();
     // Run context and output flags do not belong in the operation input.
     const dispatch = id === "test" && ["supersedeReceipt", "capture", "retainLast"].includes(key);
-    if (keys.has(key) || dispatch) {
+    if (keys.has(key) || dispatch || (id === "doctor" && contrastFlag(option.long))) {
       result.push(flag(option, guards[key] === "unsupported" ? "unsupported" : support));
     } else if (id === "surf.explore" && key === "config") {
       result.push(flag(option, "unsupported", true));
@@ -219,12 +220,13 @@ function route(entry: CliRouteManifestEntry, parser: Command): Route {
       effect: {
         effect: "read_only",
         reason:
-          "Local project hints OR trusted config, executable metadata and receipt checks. No probes.",
+          "Project hints, config + receipt checks OR witness files only for contrast. No probes.",
       },
-      prerequisites: "Choose a trusted --config file OR a directory under . as for inspect.",
+      prerequisites:
+        "Choose a trusted --config file OR a directory under . as for inspect. For offline --for contrast use only --before/--after witness leaves; independent pins required for ready.",
       evidenceLimit: `No permission, execution or target proof. ${stop}`,
       nextCheck:
-        "Resolve stop reasons. Verify scope and get separate authorization before any test.",
+        "Resolve stop reasons. Contrast: check original pins and scope independently. Tests need separate authorization.",
       flags: parser.options.map((option) => flag(option, "supported")),
     };
   if (command === "inspect")
@@ -441,7 +443,8 @@ export function createCliParser(version: string) {
     const report = last ? explainLast(version) : explainResult(file, options, version);
     console.log(options.json ? JSON.stringify(report, null, 2) : explanationText(report));
   });
-  command("plan").action(async (directory, options) => {
+  command("plan").action(async (directory, options, parsed) => {
+    if (contrastReadiness(program.args, parsed)) return;
     const report = await planTest({ directory, config: options.config });
     console.log(options.json ? JSON.stringify(report, null, 2) : planText(report));
   });
@@ -453,6 +456,7 @@ export function createCliParser(version: string) {
     program,
     command,
     contrastUsage,
+    contrastReadiness,
     witnessUsage,
     savedResult: { captureError, captureResult, invalidUsage, lastResult },
   };

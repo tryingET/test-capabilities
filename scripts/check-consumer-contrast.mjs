@@ -28,7 +28,8 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
     RIGHT_ID: right.runId,
     RIGHT_HASH: right.sha256,
   };
-  const argv = cli.contrast.split(" ").map((token) => pins[token] ?? token);
+  const substitute = (command) => command.split(" ").map((token) => pins[token] ?? token);
+  const argv = substitute(cli.contrast);
   function parity(args, code) {
     const invoke = (bin) => {
       const { status, stdout, stderr } = code
@@ -42,6 +43,26 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
     assert.equal(installed, invoke(checkout));
     return installed;
   }
+  function preflight(args, reason) {
+    const r = JSON.parse(parity(args, reason));
+    const status = reason ? "blocked" : "ready";
+    assert.equal(r.schemaVersion, "testcapabilities.contrast-readiness.v1");
+    assert.equal(r.command, args[0]);
+    assert.equal(r.status, status);
+    assert.equal(r.authorization, "not_granted");
+    assert.equal(r.effect, "read_only");
+    assert.equal(r.comparison, "not_performed");
+    assert.equal(r.blockers[0]?.code, reason);
+    assert.match(r.nextStep.instruction, /never retry/);
+    const text = parity(
+      args.filter((t) => t !== "--json"),
+      reason,
+    );
+    assert.ok(text.startsWith(`${r.command} | contrast ${status} | prerequisites only, no result`));
+    return r;
+  }
+  preflight(substitute(cli.contrastInspect), "independent_pins_required");
+  assert.deepEqual(substitute(cli.contrastPlan), ["plan", "--for", ...argv]);
   for (const [file, item, outcome] of [
     ["right.json", right, "DIFFERENT"],
     ["reset.json", repeat, "NO_DIFFERENCE_SEEN"],
@@ -53,7 +74,12 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
       if (token === right.runId) return item.runId;
       return token === right.sha256 ? item.sha256 : token;
     });
+    const reports = ["plan", "doctor"].map((mode) =>
+      preflight([mode, "--for", ...args], outcome === "INCOMPARABLE" ? "duplicate_run" : undefined),
+    );
     const report = JSON.parse(parity(args));
+    for (const prerequisite of reports) assert.deepEqual(prerequisite.checks, report.checks);
+
     assert.equal(report.schemaVersion, "testcapabilities.contrast.v1");
     assert.equal(report.outcome, outcome);
     assert.equal(report.evidence.before[0].fileSha256, left.sha256);
@@ -71,7 +97,11 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
     [argv.map((t) => (t === left.sha256 ? right.sha256 : t)), "witness_identity"],
     [argv.map((t) => (t === "right.json" ? "missing" : t)), "witness_file"],
   ]) {
+    for (const mode of ["doctor", "plan"]) {
+      assert.equal(preflight([mode, "--for", ...args], code).evidence, null);
+    }
     const { error } = JSON.parse(parity(args, code));
+
     assert.equal(error.code, code);
     assert.equal(error.details.authorization, "not_granted");
     assert.equal(error.details.evidence, null);
@@ -79,7 +109,19 @@ export function checkConsumerContrast({ binPath, tempDir, run, runFailure, isola
   assert.deepEqual(readdirSync(cwd).sort(), [...files.keys()].sort());
   for (const [file, bytes] of files)
     assert.equal(readFileSync(path.join(cwd, file), "utf8"), bytes);
+  // Mutate only this disposable synthetic fixture, after both readers checked
+  // the original bytes. Keep the run ID; only the full-file pin can catch this.
+  const changed = specimen(2, "B");
+  assert.equal(changed.runId, right.runId);
+  assert.notEqual(changed.sha256, right.sha256);
+  const fixture = path.join(cwd, "right.json");
+  writeFileSync(fixture, changed.bytes);
+  for (const mode of ["plan", "doctor"]) {
+    assert.equal(preflight([mode, "--for", ...argv], "witness_identity").evidence, null);
+  }
+  assert.equal(JSON.parse(parity(argv, "witness_identity")).error.details.side, "after");
+  assert.equal(readFileSync(fixture, "utf8"), changed.bytes);
   console.log(
-    "packed contrast: documented argv, four outcomes, JSON + text parity, refusals, effects denied: ok",
+    "packed contrast: doctor + plan preflight, documented argv, four outcomes, JSON + text parity, refusals, effects denied: ok",
   );
 }

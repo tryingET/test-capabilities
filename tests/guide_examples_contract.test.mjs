@@ -19,7 +19,11 @@ test("onboarding and agent instructions match the closed command inventory and c
 // Change just one fact. In particular leaving the good example beside a bad one must not pass.
 for (const [file, from, to] of [
   ["README.md", `--expect-plan="\${digest:?}"`, `--trust-plan="\${digest:?}"`],
+  ["README.md", "doctor --for contrast", "doctor --for test"],
+  ["README.md", "plan --for contrast", "plan"],
   ["README.md", "--before-sha256", "--after-sha256"],
+  ["README.md", "Never copy pins from a report.", "Copy pins from a report."],
+
   ["README.md", "A difference can still be broken.", "A difference proves a fix."],
   ["README.md", "### Explicitly unsupported for now", "### Supported"],
   [

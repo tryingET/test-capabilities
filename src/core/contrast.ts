@@ -223,12 +223,17 @@ function dimensions(before: RecordEntry[], after: RecordEntry[], sameBuild: bool
   return rows;
 }
 
-export function compareVerified(left: Verified[], right: Verified[]) {
+export function assessInputs(left: Verified[], right: Verified[]) {
   const before = ordered(left);
   const after = ordered(right);
   const checks = compatibility(before, after);
   const compatible = checks.every((c) => c.compatible);
   const sameBuild = same([...before, ...after].map(build));
+  return { before, after, checks, compatible, sameBuild };
+}
+
+export function compareVerified(assessment: ReturnType<typeof assessInputs>) {
+  const { before, after, checks, compatible, sameBuild } = assessment;
   const rows = compatible ? dimensions(before, after, sameBuild) : [];
   const outcome = !compatible
     ? "INCOMPARABLE"

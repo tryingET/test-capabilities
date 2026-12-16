@@ -56,7 +56,12 @@ support. The [generated help](cli-help.generated.md) uses the same flag declarat
 `test-capabilities witness verify FILE --run-id UUID --sha256 HEX [--json]` also requires
 both independent pins. Exit 0 means the read checks passed, **not** behavioral success.
 Use the [producer and wire contract](witness.md) for scope, gaps, refusals and limits.
-For two or more pinned observations see [offline contrast](contrast.md).
+For two or more observations see [offline contrast](contrast.md). Choose
+`doctor --for contrast --before FILE --after FILE` or `plan --for contrast --before FILE --after FILE`
+for the [same offline preflight](contrast.md#can-i-compare-these-records). Without
+independent pins this is inspection only (blocked). Neither
+mode probes tools, scans receipts or reads project configuration.
+
 These commands do not execute targets, resolve references or use saved results.
 
 ## Capture and recovery
@@ -155,6 +160,8 @@ test-capabilities explain --last --json
 ---
 
 ## Static test planning
+
+For `plan --for contrast`, see [offline preflight](contrast.md#can-i-compare-these-records) instead. It produces no test plan or execution candidate.
 
 ```bash
 test-capabilities plan                  # inspect the current directory, no default config
@@ -269,6 +276,8 @@ This registry currently owns the shipped verbs:
 
 ### `test-capabilities doctor`
 
+For `--for contrast` use the [offline preflight](contrast.md#can-i-compare-these-records) instead of the diagnostics below.
+
 Run zero-external-dependency package and environment diagnostics. This is the public first-run happy path: it verifies required package/runtime basics and reports optional external surf CLI or Bombadil-compatible runtimes as warnings when absent. A found surf CLI is probed for its version and mechanisms and `surf doctor --browser <TEST_CAPABILITIES_SURF_BROWSER|chromium> --json` is summarized (socket path, manifest, failing checks) in the `external.surf` check; the check passes only when the readiness/extract mechanisms exist and `surf doctor` is OK.
 
 ```bash
@@ -315,7 +324,7 @@ Use the intended working directory, environment and override. Without `--for`, c
 config shape does **not** check that its agents can run. With `--for test`, doctor requires an
 explicit config, takes one snapshot and checks the effective request. It does not execute `test`.
 It retains the required package checks, replaces the generic target and optional probes with
-request-specific checks and adds `operation.preflight` to `checks`. Other intents return
+request-specific checks and adds `operation.preflight` to `checks`. Intents other than `test` and `contrast` return
 `intent_unsupported` (`preflight.operation: null`). Missing or invalid input returns
 `config_required` or `config_invalid` without probing tools for a fallback suite.
 

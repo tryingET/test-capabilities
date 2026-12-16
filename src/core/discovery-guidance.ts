@@ -25,11 +25,11 @@ export const stop =
 export const operations: Record<OperationId, Guidance> = {
   doctor: {
     prerequisites:
-      "Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe.",
+      "Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe. For --for contrast use only --before/--after witness leaves; no probes, independent pins required for ready.",
     evidenceLimit:
       "Preflight only; missing optional tools may only warn. No target execution or permission.",
     nextCheck:
-      "Inspect individual checks and the effective receipt store before selecting a sensor.",
+      "Contrast: check original pins and scope independently. For tests inspect checks and the receipt store before selecting a sensor.",
   },
   init: {
     prerequisites: "Writable output unless --print; overwrites require --force.",

@@ -50,7 +50,7 @@ const {
   toErrorEnvelope,
 } = await import(runtimeModuleUrl("index.js"));
 
-const { program, command, savedResult, contrastUsage, witnessUsage } = createCliParser(VERSION);
+const { program, command, savedResult, contrastUsage, contrastReadiness, witnessUsage } = createCliParser(VERSION);
 const { captureError, captureResult, invalidUsage, lastResult } = savedResult;
 const captureFlags = args.filter((arg) => /^--(capture|retain-last)(=|$)/.test(arg));
 const wantsCapture = captureFlags.length > 0;
@@ -58,6 +58,7 @@ const wantsCapture = captureFlags.length > 0;
 // Commander normally echoes unknown options, which could be hostile directory names.
 command("inspect").configureOutput({
   writeErr() {
+    if (contrastReadiness(args)) process.exit(1);
     if (args[0] === "contrast") {
       exitWithError(contrastUsage(), null, "", { json: args.includes("--json") });
     }
@@ -151,7 +152,8 @@ function exitWithError(error, spinner, message, options = {}) {
   process.exit(1);
 }
 
-command("doctor").action(async (options) => {
+command("doctor").action(async (options, parsed) => {
+  if (contrastReadiness(program.args, parsed)) return;
   const shouldPrintJson = Boolean(options.json);
   if (!shouldPrintJson) {
     await showBanner();

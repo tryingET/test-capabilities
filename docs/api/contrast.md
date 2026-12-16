@@ -22,6 +22,36 @@ pin discovery, saved-result input, commands, config, sidecars, network or histor
 pins, files and reports private. Hashes of labels can be guessed. Preserve originals,
 receipts and locks, stop on uncertainty and consult the operator. No report authorizes action.
 
+## Can I compare these records?
+
+Replace `contrast` in the invocation above with `doctor --for contrast` or `plan --for contrast`. Both return the same
+[preflight report](../../schemas/testcapabilities.contrast-readiness.v1.schema.json)
+except for `command`. No project directory, config, target, tool probe, receipt scan,
+replay, plan digest or behavioral result. The examples in the README use synthetic
+filenames; work only with trusted, private local evidence. The report itself includes
+sensitive run IDs and file digests.
+
+- Files alone: inspection can explain gaps, but `independent_pins_required` blocks
+  readiness. Never use inspected IDs or hashes as pins. A partial set or disagreement
+  fails closed without falling back to inspection. `internally_consistent` checks
+  format and binding, not authenticity. `matched_supplied` cannot tell who supplied
+  the pins or whether they were obtained independently.
+- `blocked` (exit 1): read `blockers[].code`, `side` (null if not localized) and
+  `action`. A syntax or read failure stops the check with null evidence. Otherwise
+  inspect `checks` and each record's `action`, `reach` and `missing` entries. The
+  same incompatibilities yield a valid `INCOMPARABLE` report in actual contrast.
+  Preserve originals and outstanding locks. An unobserved click may have had effects;
+  stop on uncertainty, never retry or supersede.
+- `ready` (exit 0): supplied pins match and all recorded comparability checks pass.
+  Additional reset samples and companion anchors are optional to include, but every
+  declared observation counts. `samples: single` limits repeatability; a larger set
+  need not be stable or independently reset. No companion means no evidence about
+  other boxes. This preflight does not compare the effects, even for repeats that
+  disagree. Independently check scope and provenance. No permission is granted.
+
+Contrast always reopens the inputs with the original independent pins. A previous
+`ready` cannot make changed bytes acceptable or substitute for the decision below.
+
 ## Decision order
 
 1. Invalid input: exit 1, no comparison, even if some files verified. In JSON, the CLI

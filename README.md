@@ -232,6 +232,28 @@ In a private inbox use two **independently reset** observations, not two copies.
 same file restrictions as above. Supply each original run UUID and lowercase file SHA-256
 from trusted independent channels, not from either file, its inspection or a report.
 
+**Are these records comparable?** Choose either preflight below. Both read only the
+named files. Neither compares outcomes or grants permission. The first example omits
+pins deliberately: expect `blocked` (exit 1), even for a compatible pair. It can expose
+missing observations, not establish identity. Never copy pins from a report.
+
+```bash
+"$tc" doctor --for contrast --before left.json --after right.json --json
+```
+
+With all independent pins, either preflight can report `ready` (exit 0). That means
+only that the recorded prerequisites match. One sample per side cannot check
+within-side repeatability. On a block, inspect the reasons and original records;
+preserve receipts and locks. On uncertainty stop, never retry.
+
+```bash
+"$tc" plan --for contrast --before left.json --after right.json --before-run-id "${left_id:?}" --before-sha256 "${left_hash:?}" --after-run-id "${right_id:?}" --after-sha256 "${right_hash:?}" --json
+```
+
+**What changed?** Only contrast produces a result. It reads and verifies the files
+again; a [preflight](schemas/testcapabilities.contrast-readiness.v1.schema.json)
+cannot stand in for the inputs.
+
 ```bash
 "$tc" contrast --before left.json --after right.json --before-run-id "${left_id:?}" --before-sha256 "${left_hash:?}" --after-run-id "${right_id:?}" --after-sha256 "${right_hash:?}" --json
 ```
@@ -306,7 +328,7 @@ denominator; a fuzzer alone cannot verify a run (test exit 1).
 | `witness` command | Implemented | Offline inspection or pinned verification of one opt-in browser observation, not behavioral proof |
 | `explain` command | Implemented | Read a pinned file or the private opt-in project result without running checks or consulting receipts |
 | `capabilities` command | Implemented | Static command, flag and sensor catalog; no runtime probes or run envelope |
-| `doctor` command | Implemented | Zero-external-dependency package and environment diagnostics; optional surf CLI/Bombadil-compatible runtimes warn when absent instead of failing; a found surf CLI is probed for version, mechanisms and `surf doctor` socket/manifest state |
+| `doctor` command | Implemented | Offline witness preflight with `--for contrast`; otherwise package and environment diagnostics; optional surf CLI/Bombadil-compatible runtimes warn when absent instead of failing; a found surf CLI is probed for version, mechanisms and `surf doctor` socket/manifest state |
 | `init` command | Implemented | Generates a minimal valid `test-capabilities.yaml` for the zero-external-dependency `cli-tester` path and refuses overwrites without `--force` |
 | `demo` command | Implemented | Built-in zero-external-dependency functional demo for the polished `cli-smoke-observation` use case |
 | `test` command | Implemented | Reads `--config` once per invocation and applies `--target` and `--quick` before classifying and running the enabled agents. A URL overrides only `targets.web` and needs an enabled `bombadil`/`surf` agent or active quantum simulation. Other targets override `targets.cli`. |

@@ -51,6 +51,7 @@ export function checkGuidePackage(root, packedFiles) {
     "test-capabilities.yaml",
     "examples/demo/witness.mjs",
     "schemas/testcapabilities.contrast.v1.schema.json",
+    "schemas/testcapabilities.contrast-readiness.v1.schema.json",
     "schemas/testcapabilities.witness.v1.schema.json",
     "schemas/testcapabilities.witness-report.v1.schema.json",
     "examples/demo/cli-demo.mjs",

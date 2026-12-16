@@ -1,8 +1,8 @@
-import { boundary, CONTRAST_VERSION, compareVerified, guidance } from "./contrast.js";
+import { assessInputs, boundary, CONTRAST_VERSION, compareVerified, guidance } from "./contrast.js";
 import { FrameworkError } from "./runtime-contract.js";
 import { readWitness } from "./witness-reader.js";
 
-interface Options {
+export interface ContrastOptions {
   before: string[];
   beforeRunId: string[];
   beforeSha256: string[];
@@ -34,22 +34,37 @@ export function contrastUsage() {
   );
 }
 
-export function readContrast(options: Options) {
+// Only preflight may inspect unpinned files. Even one supplied pin forces full
+// verification of both groups; never recover from a refusal via inspection.
+export function assessContrast(input: Partial<ContrastOptions>, allowInspection: boolean) {
+  const options = {
+    before: [],
+    beforeRunId: [],
+    beforeSha256: [],
+    after: [],
+    afterRunId: [],
+    afterSha256: [],
+    ...input,
+  };
   const groups = ["before", "after"] as const;
+  const inspect =
+    allowInspection &&
+    groups.every((side) => !options[`${side}RunId`].length && !options[`${side}Sha256`].length);
   for (const side of groups) {
     const count = options[side].length;
+    const expected = inspect ? 0 : count;
     if (
       !count ||
       count > 8 ||
-      options[`${side}RunId`].length !== count ||
-      options[`${side}Sha256`].length !== count
+      options[`${side}RunId`].length !== expected ||
+      options[`${side}Sha256`].length !== expected
     )
       throw contrastUsage();
   }
   function read(side: (typeof groups)[number]) {
     return options[side].map((file, i) => {
       try {
-        return readWitness("verify", file, {
+        return readWitness(inspect ? "inspect" : "verify", file, {
           runId: options[`${side}RunId`][i],
           sha256: options[`${side}Sha256`][i],
         });
@@ -59,7 +74,11 @@ export function readContrast(options: Options) {
       }
     });
   }
-  return compareVerified(read("before"), read("after"));
+  return { inspectedOnly: inspect, inputs: assessInputs(read("before"), read("after")) };
+}
+
+export function readContrast(options: Partial<ContrastOptions>) {
+  return compareVerified(assessContrast(options, false).inputs);
 }
 function fail(code: string, side: "before" | "after"): never {
   throw refusal(

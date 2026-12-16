@@ -73,7 +73,12 @@ const commandEvidence = {
     commands: ["npm test", "npm run consumer:smoke", "test-capabilities explain --help"],
   },
   plan: {
-    tests: ["tests/plan_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+    tests: [
+      "tests/plan_contract.test.mjs",
+      "tests/contrast_readiness_contract.test.mjs",
+      "scripts/check-consumer-contrast.mjs",
+      "scripts/check-consumer-discovery.mjs",
+    ],
     commands: ["npm test", "npm run consumer:smoke", "test-capabilities plan . --json"],
   },
   inspect: {
@@ -95,6 +100,8 @@ const commandEvidence = {
   doctor: {
     tests: [
       "tests/doctor_test_contract.test.mjs",
+      "tests/contrast_readiness_contract.test.mjs",
+      "scripts/check-consumer-contrast.mjs",
       "scripts/check-consumer-discovery.mjs",
       "tests/cli_fail_closed_contract.test.mjs",
       "tests/operation_kernel_contract.test.mjs",
@@ -231,12 +238,17 @@ for (const [command, status] of Object.entries(capabilityMatrix.cli.commands)) {
               : command === "plan"
                 ? [
                     "src/core/operations/plan.ts",
+                    "src/core/contrast-readiness.ts",
                     "src/core/operations/doctor-test.ts",
                     "src/core/inspect.ts",
                   ]
                 : command === "inspect"
                   ? ["src/core/inspect.ts", "src/core/inspect-tree.ts", "src/core/discovery.ts"]
-                  : ["src/core/operations.ts", "src/core/capabilities.ts"],
+                  : [
+                      "src/core/operations.ts",
+                      "src/core/capabilities.ts",
+                      ...(command === "doctor" ? ["src/core/contrast-readiness.ts"] : []),
+                    ],
       notes: guidance(route, commandNotes[command]),
     }),
   );

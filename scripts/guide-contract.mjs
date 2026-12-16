@@ -11,6 +11,7 @@ export const cli = {
   preflight: "doctor --for test --config cli.yaml --json",
   plan: "plan --config cli.yaml --json",
   capture: "test --config=cli.yaml --expect-plan=DIGEST --json --capture",
+  contrastInspect: "doctor --for contrast --before left.json --after right.json --json",
   contrast:
     "contrast --before left.json --after right.json --before-run-id LEFT_ID --before-sha256 LEFT_HASH --after-run-id RIGHT_ID --after-sha256 RIGHT_HASH --json",
   witnessInspect: "witness inspect sample.json",
@@ -25,6 +26,7 @@ export const cli = {
   quick: "test --quick --config test-capabilities.yaml",
   last: "explain --last --json",
 };
+cli.contrastPlan = `plan --for ${cli.contrast}`;
 cli.blocked = `${cli.preflight} --target ./absent`;
 cli.propose = `${cli.heal} --proposal-output proposals.json --verification-output verification.json`;
 
@@ -99,10 +101,13 @@ export const guides = {
       explain,
       tc(cli.witnessInspect),
       tc(cli.witnessVerify.replace("ID", `"\${run_id:?}"`).replace("HASH", `"\${sha256:?}"`)),
-      tc(
-        cli.contrast.replace(
-          /LEFT_ID|LEFT_HASH|RIGHT_ID|RIGHT_HASH/g,
-          (name) => `"\${${name.toLowerCase()}:?}"`,
+      tc(cli.contrastInspect),
+      ...[cli.contrastPlan, cli.contrast].map((args) =>
+        tc(
+          args.replace(
+            /LEFT_ID|LEFT_HASH|RIGHT_ID|RIGHT_HASH/g,
+            (name) => `"\${${name.toLowerCase()}:?}"`,
+          ),
         ),
       ),
     ],
@@ -149,6 +154,8 @@ export const guides = {
       "`api-fuzzer`, autonomous flags and prediction config are unsupported.",
       "Real browser proof is isolated opt-in work, not CI.",
       "sandboxed browser profile, no account, credentials or other tabs, and loopback-only traffic.",
+      "Neither compares outcomes or grants permission.",
+      "Never copy pins from a report.",
       "A difference can still be broken.",
       "No difference seen is not equivalence.",
       "fake Surf",

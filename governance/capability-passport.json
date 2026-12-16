@@ -192,6 +192,8 @@
       "evidence": {
         "tests": [
           "tests/doctor_test_contract.test.mjs",
+          "tests/contrast_readiness_contract.test.mjs",
+          "scripts/check-consumer-contrast.mjs",
           "scripts/check-consumer-discovery.mjs",
           "tests/cli_fail_closed_contract.test.mjs",
           "tests/operation_kernel_contract.test.mjs",
@@ -199,9 +201,13 @@
         ],
         "commands": ["npm test", "npm run consumer:smoke"]
       },
-      "attach_points": ["src/core/operations.ts", "src/core/capabilities.ts"],
+      "attach_points": [
+        "src/core/operations.ts",
+        "src/core/capabilities.ts",
+        "src/core/contrast-readiness.ts"
+      ],
       "activation_requirements": [],
-      "notes": "Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe. Preflight only; missing optional tools may only warn. No target execution or permission. Inspect individual checks and the effective receipt store before selecting a sensor."
+      "notes": "Node; optionally --config or --target. Only explicit Bombadil binaries/builds get a version probe. For --for contrast use only --before/--after witness leaves; no probes, independent pins required for ready. Preflight only; missing optional tools may only warn. No target execution or permission. Contrast: check original pins and scope independently. For tests inspect checks and the receipt store before selecting a sensor."
     },
     {
       "id": "cli:explain",
@@ -281,16 +287,22 @@
       "support_state": "supported",
       "verification_state": "verified",
       "evidence": {
-        "tests": ["tests/plan_contract.test.mjs", "scripts/check-consumer-discovery.mjs"],
+        "tests": [
+          "tests/plan_contract.test.mjs",
+          "tests/contrast_readiness_contract.test.mjs",
+          "scripts/check-consumer-contrast.mjs",
+          "scripts/check-consumer-discovery.mjs"
+        ],
         "commands": ["npm test", "npm run consumer:smoke", "test-capabilities plan . --json"]
       },
       "attach_points": [
         "src/core/operations/plan.ts",
+        "src/core/contrast-readiness.ts",
         "src/core/operations/doctor-test.ts",
         "src/core/inspect.ts"
       ],
       "activation_requirements": [],
-      "notes": "Choose a trusted --config file OR a directory under . as for inspect. No permission, execution or target proof. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. Resolve stop reasons. Verify scope and get separate authorization before any test."
+      "notes": "Choose a trusted --config file OR a directory under . as for inspect. For offline --for contrast use only --before/--after witness leaves; independent pins required for ready. No permission, execution or target proof. Stop on an unknown outcome; inspect receipts and post-state, never retry automatically. Resolve stop reasons. Contrast: check original pins and scope independently. Tests need separate authorization."
     },
     {
       "id": "cli:predict",

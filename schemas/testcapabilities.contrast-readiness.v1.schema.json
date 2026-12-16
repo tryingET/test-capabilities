@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://softwareco.local/schemas/testcapabilities.contrast-readiness.v1.schema.json",
+  "description": "Offline prerequisites only. Ready is neither a contrast outcome nor authorization. A file or usage refusal has null evidence and no checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "command",
+    "operation",
+    "status",
+    "effect",
+    "authorization",
+    "comparison",
+    "behavioralProof",
+    "freshness",
+    "attribution",
+    "integrity",
+    "pins",
+    "required",
+    "checks",
+    "blockers",
+    "optional",
+    "evidence",
+    "limits",
+    "nextStep"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "testcapabilities.contrast-readiness.v1" },
+    "command": { "enum": ["doctor", "plan"] },
+    "operation": { "const": "contrast" },
+    "status": { "enum": ["ready", "blocked"] },
+    "effect": { "const": "read_only" },
+    "authorization": { "const": "not_granted" },
+    "comparison": { "const": "not_performed" },
+    "behavioralProof": { "const": "not_established" },
+    "freshness": { "const": "historical" },
+    "attribution": { "const": "declared_not_authenticated" },
+    "integrity": { "enum": ["internally_consistent", "not_established"] },
+    "pins": { "enum": ["matched_supplied", "not_checked", "not_established"] },
+    "required": { "$ref": "#/$defs/text" },
+    "checks": {
+      "type": "array",
+      "maxItems": 12,
+      "items": { "$ref": "testcapabilities.contrast.v1.schema.json#/properties/checks/items" }
+    },
+    "blockers": {
+      "type": "array",
+      "maxItems": 13,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "side", "action"],
+        "properties": {
+          "code": {
+            "enum": [
+              "contrast_usage",
+              "witness_file",
+              "witness_usage",
+              "witness_identity",
+              "witness_invalid",
+              "witness_schema",
+              "witness_integrity",
+              "independent_pins_required",
+              "delivery_not_established",
+              "different_button",
+              "different_ordered_anchors",
+              "different_preconditions",
+              "different_browser",
+              "different_start_or_viewport",
+              "missing_or_different_pre_click_counts",
+              "insufficient_observations",
+              "duplicate_run",
+              "duplicate_reset",
+              "conflicting_origin",
+              "mixed_builds_within_side"
+            ]
+          },
+          "side": { "enum": ["before", "after", null] },
+          "action": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "optional": { "$ref": "#/$defs/text" },
+    "evidence": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["before", "after"],
+      "properties": { "before": { "$ref": "#/$defs/group" }, "after": { "$ref": "#/$defs/group" } }
+    },
+    "limits": { "$ref": "#/$defs/text" },
+    "nextStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "code", "instruction"],
+      "properties": {
+        "actor": { "const": "operator" },
+        "code": { "enum": ["check_scope", "stop"] },
+        "instruction": { "$ref": "#/$defs/text" }
+      }
+    }
+  },
+  "if": { "properties": { "status": { "const": "ready" } } },
+  "then": {
+    "properties": {
+      "integrity": { "const": "internally_consistent" },
+      "pins": { "const": "matched_supplied" },
+      "checks": { "minItems": 12, "items": { "properties": { "compatible": { "const": true } } } },
+      "evidence": { "type": "object" },
+      "blockers": { "maxItems": 0 },
+      "nextStep": { "properties": { "code": { "const": "check_scope" } } }
+    }
+  },
+  "else": {
+    "properties": {
+      "blockers": { "minItems": 1 },
+      "nextStep": { "properties": { "code": { "const": "stop" } } }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["samples", "records"],
+      "properties": {
+        "samples": { "enum": ["single", "multiple"] },
+        "records": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["runId", "fileSha256", "action", "reach", "missing", "companions"],
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "fileSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "action": { "enum": ["not_observed", "delivered", "mismatch", "multiple"] },
+              "reach": { "enum": ["observed_delivery", "not_established"] },
+              "missing": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
+              },
+              "companions": { "type": "integer", "minimum": 0, "maximum": 4 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

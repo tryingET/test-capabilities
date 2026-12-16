@@ -1,7 +1,29 @@
 import { Command } from "commander";
 
-function collectRepeated(value: string, previous: string[]) {
+function collectRepeated(value: string, previous: string[] = []) {
   return [...previous, value];
+}
+
+const inputs = [
+  ["--before <file>", "Before witness leaf (required; repeat for reset samples)"],
+  ["--after <file>", "After witness leaf (required; repeat for reset samples)"],
+  ["--before-run-id <uuid>", "Trusted run ID for each before file, in order"],
+  ["--before-sha256 <hex>", "Trusted file SHA-256 for each before file, in order"],
+  ["--after-run-id <uuid>", "Trusted run ID for each after file, in order"],
+  ["--after-sha256 <hex>", "Trusted file SHA-256 for each after file, in order"],
+];
+export const contrastFlag = (flag: string | undefined) =>
+  inputs.some(([syntax]) => syntax.split(" ")[0] === flag);
+function addInputs(command: Command, preflight = false) {
+  for (const [syntax, description] of inputs) {
+    // Absent flags must not become extra keys on a generic operation.
+    command.option(
+      syntax,
+      (preflight ? "Only --for contrast: " : "") + description,
+      collectRepeated,
+    );
+  }
+  return command;
 }
 
 /** Parser declarations only. Both the executable and the library project these same flags. */
@@ -14,47 +36,12 @@ export function declareCli(version: string) {
     if (previous !== undefined) program.error("Supply one identity per flag.");
     return pin;
   };
-  program
-    .command("contrast")
-    .allowExcessArguments(false)
-    .description("Compare pinned browser observations offline, never judge correctness")
-    .option(
-      "--before <file>",
-      "Before witness leaf (required; repeat for reset samples)",
-      collectRepeated,
-      [],
-    )
-    .option(
-      "--after <file>",
-      "After witness leaf (required; repeat for reset samples)",
-      collectRepeated,
-      [],
-    )
-    .option(
-      "--before-run-id <uuid>",
-      "Trusted run ID for each before file, in order",
-      collectRepeated,
-      [],
-    )
-    .option(
-      "--before-sha256 <hex>",
-      "Trusted file SHA-256 for each before file, in order",
-      collectRepeated,
-      [],
-    )
-    .option(
-      "--after-run-id <uuid>",
-      "Trusted run ID for each after file, in order",
-      collectRepeated,
-      [],
-    )
-    .option(
-      "--after-sha256 <hex>",
-      "Trusted file SHA-256 for each after file, in order",
-      collectRepeated,
-      [],
-    )
-    .option("--json", "Print a versioned contrast report");
+  addInputs(
+    program
+      .command("contrast")
+      .allowExcessArguments(false)
+      .description("Compare pinned browser observations offline, never judge correctness"),
+  ).option("--json", "Print a versioned contrast report");
   program
     .command("witness <action> <file>")
     .allowExcessArguments(false)
@@ -80,7 +67,17 @@ export function declareCli(version: string) {
   program
     .command("plan [directory]")
     .allowExcessArguments(false)
-    .description("Plan a test without running tools, granting permission or touching targets")
+    .description(
+      "Plan a test or contrast without running tools, granting permission or touching targets",
+    )
+    .option(
+      "--for <operation>",
+      "contrast: offline prerequisites only; no config or directory",
+      (operation) => {
+        if (operation !== "contrast") program.error("Unsupported plan operation.");
+        return operation;
+      },
+    )
     .option(
       "-c, --config <file>",
       "Use an explicit trusted configuration instead of project hints",
@@ -89,7 +86,7 @@ export function declareCli(version: string) {
         return file;
       },
     )
-    .option("--json", "Print the versioned static test plan");
+    .option("--json", "Print a versioned plan");
   program
     .command("inspect [directory]")
     .allowExcessArguments(false)
@@ -113,7 +110,7 @@ export function declareCli(version: string) {
     )
     .option(
       "--for <operation>",
-      "Check test prerequisites with --config (not permission or target proof)",
+      "test with --config, or contrast offline with --before and --after (no probes)",
     )
     .option("--json", "Print machine-readable diagnostics");
 
@@ -319,5 +316,8 @@ export function declareCli(version: string) {
     .option("-o, --output <dir>", "Output directory", "./reports")
     .option("-f, --format <formats>", "Formats (json,html,md)", "html,json")
     .option("--upload", "Upload destination");
+  for (const command of program.commands) {
+    if (["doctor", "plan"].includes(command.name())) addInputs(command, true);
+  }
   return program;
 }
