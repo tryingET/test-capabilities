@@ -156,6 +156,9 @@ if (args[0] === "--version") {
       writeFileSync(file, mode === "header" ? head : mode === "cut" ? data.subarray(0, -1) : data, {
         flag: "wx",
       });
+    if (mode === "sampleA") truncateSync(file, 12881);
+    if (mode === "sampleB") truncateSync(file, 32210);
+    if (mode === "empty") truncateSync(file, 0);
     if (mode === "old_mtime") utimesSync(file, 1, 1);
     if (mode === "large_file") truncateSync(file, 65 * 1024 * 1024);
     writeFileSync(

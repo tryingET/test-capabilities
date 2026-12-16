@@ -23,6 +23,7 @@ import {
   BombadilAgent,
   CliTesterAgent,
   DEFAULT_CLI_TESTER_TIMEOUT_MS,
+  fuzzObservationSummary,
   SurfAgent,
   TerminalFuzzerAgent,
 } from "./operations/test/agents.js";
@@ -1587,13 +1588,7 @@ function normalizeKnownAgentResult(
   if (agent instanceof BombadilAgent || agent instanceof TerminalFuzzerAgent) {
     const web = agent instanceof BombadilAgent;
     const observed = outcome?.basis === "evidence";
-    const summary =
-      result.findings[0]?.description ??
-      (observed
-        ? "Bombadil recorded a target state without a reported violation."
-        : outcome?.basis === "indeterminate"
-          ? "Bombadil stopped without a conclusive result."
-          : "Bombadil produced no usable target evidence.");
+    const summary = result.findings[0]?.description ?? fuzzObservationSummary(outcome);
     return {
       ...result,
       observations: [

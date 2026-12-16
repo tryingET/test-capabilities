@@ -34,6 +34,7 @@ function assertClosed(outcome) {
       "timeout",
       "spawn_failed",
       "unclassifiable",
+      "unverified_replay",
     ].includes(outcome.class),
     true,
     `class outside the closed set: ${outcome.class}`,

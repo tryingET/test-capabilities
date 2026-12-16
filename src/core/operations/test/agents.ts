@@ -212,7 +212,11 @@ function fuzzResult(
     observationSubject: subject,
     outcomes: [result.outcome],
   };
-  if (result.status === "completed" || result.status === "budget_exhausted") {
+  if (
+    result.status === "unverified_replay" ||
+    result.status === "completed" ||
+    result.status === "budget_exhausted"
+  ) {
     return { ...base, sensorEvidence: evidence };
   }
   const violation = result.status === "violation";
@@ -550,4 +554,14 @@ function renderA11yEvidence(observation: A11ySnapshotObservation): string[] {
   return [
     `a11y-snapshot: captured ${observation.digest} refs=${observation.refCount} artifact=${observation.artifact ?? "(not written)"}`,
   ];
+}
+
+export function fuzzObservationSummary(outcome?: ResultOutcome): string {
+  if (outcome?.class === "unverified_replay")
+    return `Bombadil wrote ${outcome.payload.bytes} replay trace bytes. Replay unverified; neither success nor violation is proven. Preserve receipts; do not retry.`;
+  if (outcome?.basis === "evidence")
+    return "Bombadil recorded a target state without a reported violation.";
+  return outcome?.basis === "indeterminate"
+    ? "Bombadil stopped without a conclusive result."
+    : "Bombadil produced no usable target evidence.";
 }

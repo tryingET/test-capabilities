@@ -294,6 +294,11 @@ command("test").action(async (options, parsed) => {
       console.log(JSON.stringify(output, null, 2));
     } else {
       spinner?.succeed(`Testing complete (${output.summary.health}).`);
+      for (const step of output.result.outcomes ?? []) {
+        if (step.class === "unverified_replay") {
+          console.log(`Bombadil wrote ${step.payload.bytes} replay trace bytes. Replay unverified: neither success nor violation is proven. Preserve receipts; do not retry.`);
+        }
+      }
       printSuiteSummary(output.summary);
     }
 

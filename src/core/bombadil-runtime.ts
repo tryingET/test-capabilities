@@ -31,7 +31,12 @@ import { spawnStep } from "./spawn-step.js";
 /** Bombadil is always run under an explicit budget; this is the floor when a caller omits one. */
 const DEFAULT_BOMBADIL_TIMEOUT_MS = 10_000;
 
-export type BombadilRunStatus = "completed" | "budget_exhausted" | "violation" | "runtime_error";
+export type BombadilRunStatus =
+  | "unverified_replay"
+  | "completed"
+  | "budget_exhausted"
+  | "violation"
+  | "runtime_error";
 
 export type BombadilCommand = "test" | "test-external";
 
@@ -372,6 +377,13 @@ async function attempt(
   } else if (!modern && origin && !replay) {
     trace = traceEvidence(outputPath ?? extractTracePath(combined), startedAt, origin, prior);
   }
+  const ordinaryReplay = modern && replay && !checkbox;
+  const replayReported =
+    ordinaryReplay &&
+    !spawnFailed &&
+    !timedOut &&
+    !raw.signal &&
+    (raw.exitCode === 0 || raw.exitCode === 2);
   const ranEvidence = Boolean(combined) || (trace.traceBytes ?? 0) > 0;
   const violationEvidence = normalExit && raw.exitCode === 2 && trace.observed === "violation";
   const observed =
@@ -379,7 +391,7 @@ async function attempt(
   function diagnostic(): BombadilAttempt["diagnostic"] {
     if (!modern || observed) return;
     if (timedOut) return "watchdog";
-    if (replay) return "replay";
+    if (replayReported || (checkbox && replay)) return "replay";
     if (!normalExit) return "runtime_error";
     if (!trace.traceSummary) return "invalid_trace";
     if (raw.exitCode === 0 && !trace.observed) return "no_action";
@@ -412,8 +424,9 @@ async function attempt(
     ...(trace.tracePath ? { tracePath: trace.tracePath } : {}),
     ...(trace.traceBytes !== undefined ? { traceBytes: trace.traceBytes } : {}),
     ...(trace.traceSummary ? { traceSummary: trace.traceSummary } : {}),
-    status:
-      checkbox && !observed
+    status: replayReported
+      ? "unverified_replay"
+      : checkbox && !observed
         ? "runtime_error"
         : deriveBombadilStatus({
             spawnFailed,
@@ -427,6 +440,7 @@ async function attempt(
       stdout,
       stderr,
       ...(spawnFailed ? {} : { effect: "mutating" }),
+      ...(ordinaryReplay ? { trace: { bytes: trace.traceBytes, ordinaryReplay: true } } : {}),
       ...(observed ? { trace: { path: trace.tracePath, bytes: trace.traceBytes } } : {}),
     }),
   };

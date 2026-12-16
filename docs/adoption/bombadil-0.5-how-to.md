@@ -89,6 +89,8 @@ agents:
 
 The wrapper keeps the watchdog but omits `--exit-on-violation` and `--time-limit` during reproduction so Bombadil controls replay behavior. The input trace is not fresh evidence and replay does not certify the target.
 
+For ordinary 0.8.1 reproduction, a fresh nonempty output on exit 0 or 2 gives `unverified_replay` (CLI exit 1). `payload.bytes` counts physical bytes, even for an invalid trace or a copy of the input. No fresh bytes means `empty_result`. Other engine errors remain faults. A captured step retains `replayBytes` for offline explanation, not the trace. Preserve inputs, outputs, receipts and locks. Stop for independent inspection; neither output nor receipt authorizes a retry.
+
 ## Experimental terminal fuzzer
 
 The `terminal-fuzzer` agent is a typed, bounded slice over:

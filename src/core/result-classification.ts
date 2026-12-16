@@ -62,7 +62,7 @@ export interface RawResult {
   httpMethod?: string;
   body?: string;
   /** Bombadil's trace file: the typed evidence that the run produced something (claim 46). */
-  trace?: { path?: string; bytes?: number };
+  trace?: { path?: string; bytes?: number; ordinaryReplay?: boolean };
   /**
    * The declared effect class of the step that produced this result. A transport failure on a
    * mutating step has an unknown outcome and is `indeterminate`, never a target fault
@@ -97,6 +97,7 @@ export const OUTCOME_CLASSES = [
   "timeout",
   "spawn_failed",
   "unclassifiable",
+  "unverified_replay",
 ] as const;
 
 export type OutcomeClass = (typeof OUTCOME_CLASSES)[number];
@@ -316,6 +317,20 @@ export function classifyResult(input: RawResult, declaration?: ExpectDeclaration
     empty: view.empty,
   };
 
+  if (
+    input.source === "bombadil" &&
+    input.trace?.ordinaryReplay &&
+    !input.signal &&
+    (input.exitCode === 0 || input.exitCode === 2)
+  ) {
+    const kind = payload.empty ? "empty" : "unverified_replay";
+    return finish({
+      class: kind,
+      code: payload.empty ? "empty_result" : kind,
+      basis: "no_evidence",
+      payload,
+    });
+  }
   // ---- step 3: error signals, under an owned or declared contract only
   const errorField = topLevelErrorField(view.value);
 

@@ -257,6 +257,7 @@ export const RESULT_OUTCOME_CODES = [
   "row_error",
   "invalid_output",
   "unclassifiable",
+  "unverified_replay",
   "timeout",
   "spawn_failed",
 ] as const;

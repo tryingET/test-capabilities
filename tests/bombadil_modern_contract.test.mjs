@@ -401,3 +401,32 @@ for (const [mode, flags, expected] of [
     } else assert.match(result.stderr, /\[fail\]/);
   });
 }
+
+// AK10900/10902: substitute synthetic files with the same physical sizes and exits.
+for (const [mode, exit, bytes] of [
+  ["sampleA", 2, 12881],
+  ["sampleB", 0, 32210],
+  ["banner", 0, 0],
+  ["empty", 0, 0],
+  ["old_mtime", 0, 0],
+  ["link", 0, 0],
+  ["bad_header", 0, 80],
+  ["copied", 0, 80],
+  ["clean", 1, 80],
+]) {
+  test(`ordinary replay ${mode} exit ${exit} separates bytes from proof`, async (t) => {
+    const { dir, web, calls } = fixture(t, { FAKE_CASE: mode, FAKE_EXIT: String(exit) });
+    const reproduceTracePath = path.join(dir, "input.bin");
+    const outputPath = path.join(dir, "out.bin");
+    const input = mode === "copied" ? (await web()).tracePath : reproduceTracePath;
+    if (input === reproduceTracePath) writeFileSync(input, "input");
+    const run = await web({ reproduceTracePath: input, outputPath });
+    if (mode === "copied") assert.deepEqual(readFileSync(outputPath), readFileSync(input));
+    assert.equal(calls().filter((c) => c.includes("--reproduce")).length, 1);
+    assert.equal(run.outcome.payload.bytes, bytes);
+    assert.equal(run.outcome.payload.empty, !bytes);
+    assert.equal(run.outcome.ok, false);
+    assert.equal(run.outcome.class, exit === 1 ? "error" : bytes ? "unverified_replay" : "empty");
+    assert.equal(run.outcome.basis, exit === 1 ? "fault" : "no_evidence");
+  });
+}

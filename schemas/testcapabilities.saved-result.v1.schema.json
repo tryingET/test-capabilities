@@ -54,6 +54,15 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["source", "class", "basis"],
+            "if": { "properties": { "class": { "const": "unverified_replay" } } },
+            "then": {
+              "required": ["replayBytes"],
+              "properties": {
+                "source": { "const": "bombadil" },
+                "basis": { "const": "no_evidence" }
+              }
+            },
+            "else": { "not": { "required": ["replayBytes"] } },
             "properties": {
               "source": {
                 "enum": ["cli", "surf", "http", "bombadil", "cdp"]
@@ -66,9 +75,11 @@
                   "error",
                   "timeout",
                   "spawn_failed",
-                  "unclassifiable"
+                  "unclassifiable",
+                  "unverified_replay"
                 ]
               },
+              "replayBytes": { "type": "integer", "minimum": 1 },
               "basis": {
                 "enum": ["evidence", "fault", "no_evidence", "contradiction", "indeterminate"]
               }

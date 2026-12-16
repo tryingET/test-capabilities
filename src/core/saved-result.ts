@@ -36,6 +36,7 @@ const possible: Record<OutcomeClass, OutcomeBasis[]> = {
   declared_empty: ["evidence"],
   empty: ["no_evidence"],
   unclassifiable: ["contradiction"],
+  unverified_replay: ["no_evidence"],
   error: ["fault"],
   timeout: ["fault", "indeterminate"],
   spawn_failed: ["fault", "indeterminate"],
@@ -44,10 +45,17 @@ const step = z
   .object({
     source: z.enum(["cli", "surf", "http", "bombadil", "cdp"]),
     class: z.enum(OUTCOME_CLASSES),
+    replayBytes: z.number().int().positive().safe().optional(),
     basis,
   })
   .strict()
-  .refine((s) => possible[s.class].includes(s.basis));
+  .refine(
+    (s) =>
+      possible[s.class].includes(s.basis) &&
+      (s.class === "unverified_replay"
+        ? s.source === "bombadil" && s.replayBytes !== undefined
+        : s.replayBytes === undefined),
+  );
 const observed = z
   .object({
     steps: z.array(step),
@@ -116,7 +124,12 @@ export function captureResult(output: TestOperationResultEnvelope, producerVersi
     capturedAt: new Date().toISOString(),
     effect: output.effect?.effect,
     observed: {
-      steps: outcomes.map(({ source, class: kind, basis }) => ({ source, class: kind, basis })),
+      steps: outcomes.map(({ source, class: outcomeClass, basis, payload }) => ({
+        source,
+        class: outcomeClass,
+        ...(outcomeClass === "unverified_replay" ? { replayBytes: payload.bytes } : {}),
+        basis,
+      })),
       issues: [...new Set(findings.flatMap((f) => (f.issue ? [f.issue] : [])))],
       blockingFindings: countBlockingFindings(findings),
       coverageStatus: coverage.status,
@@ -244,6 +257,12 @@ function advice(doc: Saved) {
   ];
   if (doc.observed.steps.some((step) => step.source === "bombadil"))
     uncertainty.push("Fuzzer output or receipt settlement alone does not prove target behavior.");
+  for (const step of doc.observed.steps) {
+    if (step.replayBytes)
+      uncertainty.push(
+        `Bombadil wrote ${step.replayBytes} replay trace bytes. Replay was unverified; these bytes prove neither success nor violation.`,
+      );
+  }
   if (effectUnresolved) {
     uncertainty.push("An attempted effect remains unknown, even if a different step failed.");
     operator(

@@ -990,7 +990,7 @@ interface RawResult {
   httpStatus?: number;
   httpMethod?: string;          // so HEAD can declare its own emptiness
   body?: string;
-  trace?: { path?: string; bytes?: number };   // Bombadil's typed run evidence
+  trace?: { path?: string; bytes?: number; ordinaryReplay?: boolean };   // Bombadil's typed run evidence
   effect?: 'read_only' | 'mutating';           // a mutating transport failure is indeterminate
 }
 ```
@@ -999,14 +999,14 @@ interface RawResult {
 
 ```typescript
 type OutcomeClass =
-  | 'success' | 'declared_empty' | 'empty' | 'error' | 'timeout' | 'spawn_failed' | 'unclassifiable';
+  | 'success' | 'declared_empty' | 'empty' | 'error' | 'timeout' | 'spawn_failed' | 'unclassifiable' | 'unverified_replay';
 type OutcomeBasis = 'evidence' | 'fault' | 'no_evidence' | 'contradiction' | 'indeterminate';
 
 interface ResultOutcome {
   class: OutcomeClass;
   ok: boolean;                  // true only for 'success' and 'declared_empty'
   basis: OutcomeBasis;
-  code: string;                 // 'ok' | 'declared_empty' | 'empty_result' | 'exit_<n>' |
+  code: string;                 // 'unverified_replay' | 'ok' | 'declared_empty' | 'empty_result' | 'exit_<n>' |
                                 // 'signal_<NAME>' | 'timeout' | 'spawn_failed' | 'invalid_output' |
                                 // 'unclassifiable' | 'row_error' | a surf code | 'http_<status>'
   source: 'cli' | 'surf' | 'http' | 'bombadil';

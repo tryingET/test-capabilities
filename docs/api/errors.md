@@ -181,6 +181,7 @@ basis. `ok` is true only for `success` and `declared_empty`.
 |-------|------|-------|------|---------|
 | `success` | yes | `evidence` | `ok` | A payload was produced and no error signal was found |
 | `declared_empty` | yes | `evidence` | `declared_empty` | The payload was empty and emptiness was declared (config `expect`, operation code, or an HTTP protocol fact) |
+| `unverified_replay` | no | `no_evidence` | `unverified_replay` | Ordinary Bombadil 0.8.1 replay wrote a fresh nonempty output. `payload.bytes` records file size, not proof of validity, success or violation. Capture records `replayBytes` on this step only. |
 | `empty` | no | `no_evidence` | `empty_result` | The payload was empty and nothing declared that acceptable. This is the absence of information, not a claim that the target is broken |
 | `error` | no | `fault` | surf code, `exit_<n>`, `http_<status>`, `row_error` | An error signal arrived under a contract the framework owns or the operator declared |
 | `timeout` | no | `fault` or `indeterminate` | `timeout`, `signal_<NAME>` | The step was killed at its budget or by a signal. On a mutating step the basis is `indeterminate`: nothing is known about the target |

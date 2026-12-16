@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkConsumerDiscovery, consumerEnv } from "./check-consumer-discovery.mjs";
 import { checkGuidePackage, checkSmoke } from "./check-consumer-guides.mjs";
+import { checkConsumerReplay } from "./check-consumer-replay.mjs";
 import { cli } from "./guide-contract.mjs";
 import { cleanupConsumerArtifact, consumerArtifactInput } from "./prepare-release-artifact.mjs";
 
@@ -406,6 +407,7 @@ try {
   });
   assert.match(bombadilProgramResult.stdout, /packed-consumer-bombadil-external-contract: ok/);
 
+  checkConsumerReplay({ binPath, tempDir, externalToolEnv });
   const smokeProgram = `
     import assert from "node:assert/strict";
     import fs from "node:fs";
