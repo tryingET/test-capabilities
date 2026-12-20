@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { createFakeSurf, readyPages, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { legacyScript, legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
@@ -13,14 +14,20 @@ const { TestCapabilitiesOrchestrator } = await importRuntimeModule("index.js");
 // Mutating agents write a receipt before they act (slice S5). Keep this suite's receipts out of
 // the checkout and out of one another's way, and accept the store as ephemeral the way an
 // operator would for a throwaway directory (operator decision D5).
-process.env.TEST_CAPABILITIES_RECEIPTS_DIR = mkdtempSync(
+const SUITE_RECEIPTS = mkdtempSync(
   path.join(os.tmpdir(), "test-capabilities-orchestrator-receipts-"),
 );
+process.env.TEST_CAPABILITIES_RECEIPTS_DIR = SUITE_RECEIPTS;
 process.env.TEST_CAPABILITIES_RECEIPTS_EPHEMERAL = "1";
 
 /** The operator's declaration that this suite's fuzzers may act on the fixture origin. */
 const ALLOW_EXAMPLE = { mutation: { allowOrigins: ["https://example.com"] } };
 
+// Every test that runs this fake freezes the budget clock first (freezeBudgets(t), AK11249): the
+// product's 3000 ms --version probe and the agent's own budget then cannot expire because a busy
+// host started the fake late. The freeze stays in the test, not in here, so that a test of an
+// expiring budget is seen to advance the clock itself.
+//
 // Use a per-invocation path: concurrent agents share the binary, not a trace. A shared file
 // can be truncated between writing it and observing it, hiding a real violation (slice S10).
 function withFakeBombadil(script) {
@@ -35,9 +42,9 @@ function withFakeBombadil(script) {
   );
   // One receipt store per fake: these steps share one idempotency key (same operation, step id,
   // subject and intent), so an in-doubt receipt left by one test made the ledger refuse the next
-  // ones before any spawn, and one failure showed up as three (AK11249).
-  const previousReceipts = process.env.TEST_CAPABILITIES_RECEIPTS_DIR;
-  process.env.TEST_CAPABILITIES_RECEIPTS_DIR = path.join(dir, "receipts");
+  // ones before any spawn, and one failure showed up as three.
+  const receipts = path.join(dir, "receipts");
+  process.env.TEST_CAPABILITIES_RECEIPTS_DIR = receipts;
 
   return {
     path: bombadilPath,
@@ -47,8 +54,12 @@ function withFakeBombadil(script) {
       return readdirSync(dir).filter((entry) => entry.startsWith("trace-"));
     },
     cleanup() {
-      if (previousReceipts === undefined) delete process.env.TEST_CAPABILITIES_RECEIPTS_DIR;
-      else process.env.TEST_CAPABILITIES_RECEIPTS_DIR = previousReceipts;
+      // Hand the variable back only while it is still ours, and always to the suite's store: a
+      // test the runner gave up on cleans up late, after the next fake has taken the variable,
+      // and that fake must neither lose its store nor later restore this deleted directory.
+      if (process.env.TEST_CAPABILITIES_RECEIPTS_DIR === receipts) {
+        process.env.TEST_CAPABILITIES_RECEIPTS_DIR = SUITE_RECEIPTS;
+      }
       rmSync(dir, { recursive: true, force: true });
     },
   };
@@ -167,7 +178,8 @@ test("cli agent fails closed when the configured command does not exist", async 
 test(
   "terminal-fuzzer agent reports an observation.v1 attempt without proof",
   { concurrency: false },
-  async () => {
+  async (t) => {
+    freezeBudgets(t);
     const fake = withFakeBombadil(`
       echo 'terminal test started' >&2
       echo "args: $*" >&2
@@ -220,7 +232,8 @@ test(
 test(
   "terminal-fuzzer observation subject uses terminal command override instead of targets.cli",
   { concurrency: false },
-  async () => {
+  async (t) => {
+    freezeBudgets(t);
     const fake = withFakeBombadil(`
       echo 'terminal test started' >&2
       echo "args: $*" >&2
@@ -271,7 +284,8 @@ test(
 test(
   "terminal-fuzzer observation subject uses terminal command when targets.cli is absent",
   { concurrency: false },
-  async () => {
+  async (t) => {
+    freezeBudgets(t);
     const fake = withFakeBombadil(`
       echo 'terminal test started' >&2
       echo "args: $*" >&2
@@ -346,19 +360,23 @@ test("terminal-fuzzer agent fails closed when no CLI target or terminal command 
 test(
   "bombadil agent does not certify a target when the budget expires",
   { concurrency: false },
-  async () => {
+  async (t) => {
+    const clock = freezeBudgets(t);
+    // The fake says when it has written its trace and ignores SIGTERM, then stalls for longer
+    // than the runner's 300 s bound: it can only end by the SIGKILL this test makes happen.
     const fake = withFakeBombadil(`
       echo 'using default specification' >&2
       echo '{}' > "$TRACE_PATH"
       echo "storing trace in $TRACE_PATH" >&2
       trap '' TERM
-      sleep 30
+      : > "$0.stalling"
+      sleep 600
     `);
     const previousBinary = process.env.TEST_CAPABILITIES_BOMBADIL_BIN;
     process.env.TEST_CAPABILITIES_BOMBADIL_BIN = fake.path;
 
     try {
-      const result = await new TestCapabilitiesOrchestrator({
+      const run = new TestCapabilitiesOrchestrator({
         version: "2.0",
         name: "Bombadil Budget Expiry",
         targets: { web: "https://example.com" },
@@ -380,6 +398,10 @@ test(
         quantum: { enabled: false },
         chaos: { enabled: false },
       }).run();
+      await clock.until(() => existsSync(`${fake.path}.stalling`), run);
+      await clock.expire(run, 50); // the agent's budget: SIGTERM, which the fake ignores
+      await clock.expire(run, 1000); // the grace after it: still running until SIGKILL
+      const result = await run;
 
       assert.equal(result.passed, false);
       assert.equal(result.findings.length, 0);
@@ -404,7 +426,8 @@ test(
 test(
   "bombadil agent surfaces property violations as failing findings",
   { concurrency: false },
-  async () => {
+  async (t) => {
+    freezeBudgets(t); // both 50 ms budgets stay configured and can no longer expire
     const fake = withFakeBombadil(`
       echo 'using default specification' >&2
       ${writeTrace(legacyTrace({ violation: true }))}
@@ -1511,58 +1534,61 @@ test("observation id de-duplication avoids collisions with generated suffixes", 
   assert.deepEqual(ids, ["a", "a-2", "a-3"]);
 });
 
-test(
-  "cli agent escalates timed-out commands to SIGKILL when they ignore SIGTERM",
-  { timeout: 5000 },
-  async () => {
-    if (process.platform === "win32") {
-      return;
-    }
+test("cli agent escalates timed-out commands to SIGKILL when they ignore SIGTERM", async (t) => {
+  if (process.platform === "win32") {
+    return;
+  }
 
-    const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-cli-timeout-"));
-    const scriptPath = path.join(tempDir, "ignore-term.sh");
-    writeFileSync(scriptPath, "#!/bin/sh\ntrap '' TERM\nsleep 30\n", { mode: 0o755 });
+  // No elapsed-time bound: the clock is frozen, so the two budgets and the two SIGKILL graces
+  // fire exactly when this test advances it, however late the host runs the scripts.
+  const clock = freezeBudgets(t);
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-cli-timeout-"));
+  const scriptPath = path.join(tempDir, "ignore-term.sh");
+  // Each of the two runs says, under its own pid, that it now ignores SIGTERM. The stall is
+  // longer than the runner's 300 s bound, so only SIGKILL ends it.
+  writeFileSync(scriptPath, "#!/bin/sh\ntrap '' TERM\n: > \"$0.$$.ignoring\"\nsleep 600\n", {
+    mode: 0o755,
+  });
+  const ignoring = () => readdirSync(tempDir).filter((entry) => entry.endsWith(".ignoring"));
 
-    try {
-      const startedAt = Date.now();
-      const result = await new TestCapabilitiesOrchestrator({
-        version: "2.0",
-        name: "Timed Out CLI Target",
-        targets: { cli: scriptPath },
-        agents: {
-          cliA: {
-            enabled: true,
-            type: "cli-tester",
-            intensity: "normal",
-            duration: "50ms",
-          },
-          cliB: {
-            enabled: true,
-            type: "cli-tester",
-            intensity: "normal",
-            duration: "50ms",
-          },
+  try {
+    const run = new TestCapabilitiesOrchestrator({
+      version: "2.0",
+      name: "Timed Out CLI Target",
+      targets: { cli: scriptPath },
+      agents: {
+        cliA: {
+          enabled: true,
+          type: "cli-tester",
+          intensity: "normal",
+          duration: "50ms",
         },
-      }).run();
-      const elapsed = Date.now() - startedAt;
+        cliB: {
+          enabled: true,
+          type: "cli-tester",
+          intensity: "normal",
+          duration: "50ms",
+        },
+      },
+    }).run();
+    await clock.until(() => ignoring().length === 2, run);
+    await clock.expire(run, 50); // both budgets: SIGTERM, which the scripts ignore
+    await clock.expire(run, 1000); // both graces: still running until SIGKILL
+    const result = await run;
 
-      assert.equal(result.passed, false);
-      assert.equal(elapsed < 3000, true);
-      assert.equal(
-        result.findings.some((finding) =>
-          finding.evidence.some((evidence) => /timed out after 50ms/.test(evidence)),
-        ),
-        true,
-      );
-      const rootCause = result.observations.find(
-        (observation) => observation.kind === "root_cause",
-      );
-      assert.match(rootCause?.summary ?? "", /timeout_or_latency as the current failure surface/);
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
-  },
-);
+    assert.equal(result.passed, false);
+    assert.equal(
+      result.findings.some((finding) =>
+        finding.evidence.some((evidence) => /timed out after 50ms \(SIGKILL\)/.test(evidence)),
+      ),
+      true,
+    );
+    const rootCause = result.observations.find((observation) => observation.kind === "root_cause");
+    assert.match(rootCause?.summary ?? "", /timeout_or_latency as the current failure surface/);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
 
 test("cli agent caps noisy CLI smoke output in findings", async () => {
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-cli-output-"));
@@ -1730,7 +1756,8 @@ test(
 test(
   "a bombadil run that produced a trace carries a redacted receipt on the result",
   { concurrency: false },
-  async () => {
+  async (t) => {
+    freezeBudgets(t);
     const fake = withFakeBombadil(`
       echo 'using default specification' >&2
       echo '{}' > "$TRACE_PATH"

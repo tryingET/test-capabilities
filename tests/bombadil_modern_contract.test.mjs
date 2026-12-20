@@ -226,9 +226,11 @@ for (const mode of [
   });
 }
 
-// AK11249: host load delayed '--version' past its 3000 ms budget and a no_evidence run was
-// reported as a fault. The fake now answers late on purpose; no budget reads the wall clock here.
-test("a probe slower than its budget still yields the action's verdict", async (t) => {
+// Harness self-test, not a product property: on a real clock the product refuses a probe that
+// outlives 3000 ms (see 'bounded probe hang is not action evidence'). Host load once delayed
+// '--version' past that budget and a no_evidence run was reported as a fault. Here the fake
+// answers 500 ms late on purpose; this goes red if the freeze stops reaching the budget timer.
+test("frozen budget clock: a --version answer 500 ms past the 3000 ms probe budget does not expire it (harness self-test, AK11249)", async (t) => {
   const { web, calls } = fixture(t, { FAKE_CASE: "gap", FAKE_LAG: "--version:3500" });
   const result = await web();
   assert.equal(result.outcome.basis, "no_evidence");

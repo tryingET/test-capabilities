@@ -78,18 +78,24 @@ syntax, typecheck, structure, contract and coverage checks remain unchanged.
 
 The test commands run fixtures inside a per-run directory under the caller’s `TMPDIR`.
 For a focused run, use `node scripts/with-test-tmpdir.mjs node --test tests/<file>.test.mjs`.
-The wrapper is also the hang bound of every test run: a `node --test` start gets
-`--test-timeout=300000` unless the caller passes its own, and the whole command is ended (process
-group, exit 124) after `TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS` milliseconds (default 30 minutes).
-Both only turn a hang into a failure; neither decides a product verdict. Do not give a test its own
-`{ timeout }` to bound a wait: node:test ends the test at that deadline without settling its body,
-so teardown behind the body's `finally` never runs and the next test starts under the old one.
-Register teardown with `t.after`/`afterEach` and wait for facts, not durations.
-A test that runs a fake helper process in its own process freezes the budget clock with
-`freezeBudgets(t)` from `tests/helpers/frozen-budgets.mjs`: a helper budget then expires only when
-the test advances the clock by exactly that budget, after waiting for a fact the helper wrote. Do
-not sleep, retry or lengthen a budget instead. Tests that run the CLI in a child process cannot use
-it and keep the product's real budgets.
+The wrapper is also the hang bound of every test run started through it: a `node --test` start
+gets `--test-timeout=300000` unless the caller passes its own, and the whole command is ended
+(process group, exit 124) after `TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS` milliseconds (default 30
+minutes). On Node 22 (CI, `.nvmrc`) `--test-timeout` bounds each test file as a whole, not each
+test; on Node 26 it bounds each top-level test (a parent's subtests together) and neither suites
+nor files, so there the wall bound is the only bound of a file. Cucumber runs get only the wall
+bound, and `scripts/check-consumer-discovery.mjs` starts one `node --test` without the wrapper.
+Both bounds only turn a hang into a failure; neither decides a product verdict.
+Rules for new and touched tests (the remaining per-test deadlines and unconverted files are tracked
+in AK): do not give a test its own `{ timeout }` to bound a wait, because node:test ends the test
+at that deadline without settling its body, so teardown behind the body's `finally` never runs and
+the next test starts under the old one; register teardown with `t.after`/`afterEach` and wait for
+facts, not durations. A test that runs a fake helper process in its own process freezes the budget
+clock with `freezeBudgets(t)` from `tests/helpers/frozen-budgets.mjs`: a helper budget then expires
+only when the test advances the clock by exactly that budget, after waiting for a fact the helper
+wrote. Do not sleep, retry or lengthen a budget instead. A test that runs the CLI in a child
+process cannot freeze that clock and keeps the product's real budgets, so it must not assert a
+fact that depends on when a budget expires.
 When checking that an initially empty `TMPDIR` stays empty with npm 12, set
 `NODE_DISABLE_COMPILE_CACHE=1` before launching npm: its own startup cache precedes repo scripts.
 

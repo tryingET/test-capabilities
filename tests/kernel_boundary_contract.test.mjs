@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { createFakeSurf, readyPages } from "./helpers/fake-surf.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { assertAdapterInvocation, assertRawResult, invokeAdapter } =
@@ -77,21 +79,27 @@ test("the spawn transport reports a process that cannot start as a spawn failure
   assert.match(raw.spawnFailure, /ENOENT/);
 });
 
-test("the spawn transport kills the process tree at the budget and escalates to SIGKILL", async () => {
+test("the spawn transport kills the process tree at the budget and escalates to SIGKILL", async (t) => {
+  // The budget clock is frozen, so a slow shell start cannot be killed before it ignores SIGTERM
+  // and says 'started'; the budget and the grace expire by exact ticks, not by waiting (AK11249).
+  const clock = freezeBudgets(t);
   const dir = tempDir("timeout");
   const script = writeScript(
     path.join(dir, "hang.sh"),
-    "#!/bin/sh\ntrap '' TERM\necho 'started' >&2\nsleep 30\n",
+    "#!/bin/sh\ntrap '' TERM\necho 'started' >&2\n: > \"$0.started\"\nsleep 30\n",
   );
 
   try {
-    const startedAt = Date.now();
-    const raw = await spawnStep({ source: "cli", command: script, args: [], timeoutMs: 150 });
+    const run = spawnStep({ source: "cli", command: script, args: [], timeoutMs: 150 });
+    await clock.until(() => existsSync(`${script}.started`), run);
+    await clock.expire(run, 150);
+    // SIGTERM is ignored, so the force kill after the grace period is what ends it: still
+    // running one millisecond short of the 1000 ms grace, which also pins the 150 above.
+    await clock.expire(run, 1000);
+    const raw = await run;
     assert.equal(raw.timedOut, true);
     assert.equal(raw.stderr.trim(), "started");
     assert.equal(raw.exitCode === null || raw.exitCode !== 0, true);
-    // SIGTERM is ignored, so the force kill after the grace period is what ends it.
-    assert.equal(Date.now() - startedAt >= 150, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -107,26 +115,45 @@ test("a busy parent does not turn a finished child into a budget kill", async ()
   const dir = tempDir("stall");
   const script = writeScript(
     path.join(dir, "quick.sh"),
-    "#!/bin/sh\necho 'payload'\necho 'violation: invariant failed' >&2\nexit 2\n",
+    "#!/bin/sh\nwhile [ ! -e \"$0.go\" ]; do :; done\necho 'payload'\necho 'violation: invariant failed' >&2\necho $$ > \"$0.pid\"\nexit 2\n",
   );
+  const budgetMs = 50;
+  // The child has ended once its own pid is a zombie: it has exited and closed its pipes, and
+  // the blocked parent has not collected it yet. Its pid file alone would leave it a moment to
+  // still be alive in, and the budget turn would then rightly kill it.
+  const childEnded = () => {
+    const pid = existsSync(`${script}.pid`) ? readFileSync(`${script}.pid`, "utf8") : "";
+    if (!pid.endsWith("\n")) return false;
+    const ps = spawnSync("ps", ["-o", "stat=", "-p", pid.trim()], { encoding: "utf8" });
+    assert.equal(ps.error, undefined);
+    assert.match(ps.stdout, /\S/, "the child was collected while the parent was blocked");
+    return ps.stdout.trim().startsWith("Z");
+  };
 
   try {
-    // Block the loop from before the child can exit until long past the budget.
+    // Block the loop from before the child can exit (it waits for the .go file) until both facts
+    // hold: the budget has passed on the timer's clock and on the clock durationMs is read from,
+    // and the child has ended. A fixed pause would let a slow child outlive it and be killed.
     setTimeout(() => {
-      const until = Date.now() + 400;
-      while (Date.now() < until) {
+      writeFileSync(`${script}.go`, "");
+      const wall = Date.now();
+      const monotonic = performance.now();
+      while (Date.now() - wall < budgetMs || performance.now() - monotonic < budgetMs) {
         /* the corpus's own CPU work, in one line */
+      }
+      while (!childEnded()) {
+        /* still blocked: the loop must find the due timer and the exit together */
       }
     }, 0);
 
-    const raw = await spawnStep({ source: "cli", command: script, args: [], timeoutMs: 50 });
+    const raw = await spawnStep({ source: "cli", command: script, args: [], timeoutMs: budgetMs });
     assert.equal(raw.timedOut, false);
     assert.equal(raw.exitCode, 2);
     assert.equal(raw.signal, null);
     assert.equal(raw.stdout.trim(), "payload");
     assert.equal(raw.stderr.trim(), "violation: invariant failed");
     // The wall clock passed the budget; the child did not.
-    assert.equal(raw.durationMs >= 50, true);
+    assert.equal(raw.durationMs >= budgetMs, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

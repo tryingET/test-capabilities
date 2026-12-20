@@ -9,8 +9,11 @@ const [command, ...args] = process.argv.slice(2);
 if (!command) throw new Error("usage: node scripts/with-test-tmpdir.mjs COMMAND [ARG...]");
 
 // node:test has no bound of its own: a test that waits for a fact that never comes would hold the
-// gate forever. Bound every test and test file unless the caller chose a value. This is a hang
-// detector that reports "test timed out"; it never decides a product verdict.
+// gate forever. Pass one unless the caller chose a value. What it bounds depends on the Node
+// version: on Node 22 (CI, .nvmrc) each test FILE as a whole, not each test; on Node 26 each
+// top-level test (a parent's subtests together), neither suites nor files, so there the wall bound
+// below is the only bound of a file. It is a hang detector that reports "test timed out"; it
+// never decides a product verdict.
 const TEST_TIMEOUT_MS = 300_000;
 const testFlag = args.indexOf("--test");
 if (testFlag >= 0 && !args.some((arg) => arg.startsWith("--test-timeout"))) {
@@ -48,6 +51,7 @@ try {
       }
     });
   }
+  // Without process groups (Windows) only the direct child is signalled, not its descendants.
   const signalGroup = (signal) => {
     try {
       process.kill(group ? -child.pid : child.pid, signal);
@@ -55,20 +59,37 @@ try {
       if (error.code !== "ESRCH") throw error;
     }
   };
+  // A throw inside a timer callback would be an uncaught exception that skips the finally below
+  // and leaves the directory behind: report it, remove the directory here and end as a hang.
+  const signalGroupOrGiveUp = (signal) => {
+    try {
+      signalGroup(signal);
+    } catch (error) {
+      console.error(`with-test-tmpdir: could not end the process group: ${error.message}`);
+      try {
+        child.kill("SIGKILL"); // the direct child at least
+      } catch {}
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+      } finally {
+        process.exit(124);
+      }
+    }
+  };
   let hung = false;
   let grace;
   const wall = setTimeout(() => {
     hung = true;
     console.error(`with-test-tmpdir: no exit after ${wallTimeoutMs} ms; ending the process group`);
-    signalGroup("SIGTERM");
-    grace = setTimeout(() => signalGroup("SIGKILL"), KILL_GRACE_MS);
+    signalGroupOrGiveUp("SIGTERM");
+    grace = setTimeout(() => signalGroupOrGiveUp("SIGKILL"), KILL_GRACE_MS);
   }, wallTimeoutMs);
   const [code, signal] = await once(child, "exit");
   clearTimeout(wall);
   if (hung) {
     // the command is gone; its descendants may have ignored SIGTERM and still hold the directory
     clearTimeout(grace);
-    signalGroup("SIGKILL");
+    signalGroupOrGiveUp("SIGKILL");
   }
   const reason = interrupted ?? signal;
   process.exitCode = hung ? 124 : reason ? 128 + constants.signals[reason] : code;

@@ -297,65 +297,77 @@ test("CLI test command accepts URL overrides when surf is the supported web cons
 });
 
 test("CLI test command accepts URL overrides without certifying a Bombadil timeout", () => {
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-cli-bombadil-"));
-  const fakeBombadil = path.join(tempDir, "bombadil");
-  const configPath = path.join(tempDir, "bombadil-config.yaml");
-
-  writeFileSync(
-    fakeBombadil,
-    legacyScript(
-      "#!/bin/sh\necho 'using default specification' >&2\nprintf '%s\\n' \"$@\" > \"$0.argv\"\ntrap '' TERM\nexec sleep 30\n",
-    ),
-    { mode: 0o755 },
-  );
-  writeFileSync(
-    configPath,
-    [
-      "version: '2.0'",
-      "name: 'Bombadil CLI Contract'",
-      "targets:",
-      "  web: 'https://placeholder.example.com'",
-      // The fuzzer changes the target, so the operator has to say which origin it may change
-      // (mutation.allowOrigins, architecture review A13); --target overrides targets.web.
-      "mutation:",
-      "  allow_origins: ['https://example.com']",
-      "receipts:",
-      "  ephemeral: true",
-      "agents:",
-      "  web:",
-      "    enabled: true",
-      "    type: bombadil",
-      "    intensity: normal",
-      "    duration: 50ms",
-      "intelligence:",
-      "  self_healing: false",
-      "  prediction: false",
-      "  correlation: true",
-      "  collective: false",
-      "quantum:",
-      "  enabled: false",
-      "chaos:",
-      "  enabled: false",
-      "",
-    ].join("\n"),
-    "utf8",
-  );
+  // One directory per run: the mutation receipts live beside the config, and a timed-out run
+  // leaves a receipt in doubt that would refuse the next run on the same origin.
+  const tempDirs = [];
+  const record = "echo 'using default specification' >&2\nprintf '%s\\n' \"$@\" > \"$0.argv\"\n";
+  const given = (duration, script) => {
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-cli-bombadil-"));
+    tempDirs.push(tempDir);
+    const fakeBombadil = path.join(tempDir, "bombadil");
+    const configPath = path.join(tempDir, "bombadil-config.yaml");
+    writeFileSync(fakeBombadil, legacyScript(`#!/bin/sh\n${script}`), { mode: 0o755 });
+    writeFileSync(
+      configPath,
+      [
+        "version: '2.0'",
+        "name: 'Bombadil CLI Contract'",
+        "targets:",
+        "  web: 'https://placeholder.example.com'",
+        // The fuzzer changes the target, so the operator has to say which origin it may change
+        // (mutation.allowOrigins, architecture review A13); --target overrides targets.web.
+        "mutation:",
+        "  allow_origins: ['https://example.com']",
+        "receipts:",
+        "  ephemeral: true",
+        "agents:",
+        "  web:",
+        "    enabled: true",
+        "    type: bombadil",
+        "    intensity: normal",
+        `    duration: ${duration}`,
+        "intelligence:",
+        "  self_healing: false",
+        "  prediction: false",
+        "  correlation: true",
+        "  collective: false",
+        "quantum:",
+        "  enabled: false",
+        "chaos:",
+        "  enabled: false",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    return {
+      fakeBombadil,
+      run: () =>
+        runCli(["test", "--config", configPath, "--target", "https://example.com", "--quick"], {
+          TEST_CAPABILITIES_BOMBADIL_BIN: fakeBombadil,
+        }),
+    };
+  };
 
   try {
-    const result = runCli(
-      ["test", "--config", configPath, "--target", "https://example.com", "--quick"],
-      { TEST_CAPABILITIES_BOMBADIL_BIN: fakeBombadil },
-    );
+    // The budget of a CLI child runs on the real clock, and 50 ms can pass before a starved fake
+    // has run a single line. So the timed-out run asserts only the verdict, which is the same
+    // wherever the kill lands (AK11249).
+    const stuck = given("50ms", `${record}trap '' TERM\nexec sleep 30\n`).run();
+    assert.equal(stuck.status, 1, `${stuck.stdout}\n${stuck.stderr}`);
+    assert.match(`${stuck.stdout}\n${stuck.stderr}`, /Health:\s+fail/);
+    assert.match(stuck.stdout, /edge=unmeasured overall=unmeasured/);
 
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
-    assert.match(`${result.stdout}\n${result.stderr}`, /Health:\s+fail/);
-    assert.match(result.stdout, /edge=unmeasured overall=unmeasured/);
+    // The argv is read from a fake that exits as soon as it has written it. Its 30 s budget is
+    // never waited for; it only has to outlast the start of one /bin/sh.
+    const prompt = given("30s", record);
+    const answered = prompt.run();
     assert.equal(
-      readFileSync(`${fakeBombadil}.argv`, "utf8").trim().split("\n").at(-1),
+      readFileSync(`${prompt.fakeBombadil}.argv`, "utf8").trim().split("\n").at(-1),
       "https://example.com",
+      `${answered.stdout}\n${answered.stderr}`,
     );
   } finally {
-    rmSync(tempDir, { recursive: true, force: true });
+    for (const tempDir of tempDirs) rmSync(tempDir, { recursive: true, force: true });
   }
 });
 

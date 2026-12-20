@@ -5,7 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
-import { createFakeSurf, readyPages, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { createFakeSurf, readyPages } from "./helpers/fake-surf.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 /**
@@ -24,7 +24,9 @@ import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
  * settling the body, the next scenario then starts under it, and the shared send tracer and
  * endpoint variable are restored under the running scenario (AK11249: one slow scenario under
  * load failed two). Liveness rests on the product's command budgets and the runner's bound
- * (scripts/with-test-tmpdir.mjs).
+ * (scripts/with-test-tmpdir.mjs). Every wait for a provider fact goes through factOr, so a step
+ * that settles without the fact fails at once with its outcome, and every fixture registers its
+ * teardown with t.after, so a scenario ended by the runner's bound still releases what it took.
  */
 const { openCdpActions } = await importRuntimeModule("core/cdp-actions.js");
 const { CdpConnection } = await importRuntimeModule("core/a11y-cdp.js");
@@ -45,6 +47,14 @@ const outcomeOf = (promise) =>
     (value) => ({ value }),
     (error) => ({ error }),
   );
+/** Resolves with the awaited fact; fails at once if the step (an outcomeOf promise) settles first. */
+const factOr = (fact, pending, what) =>
+  Promise.race([
+    fact,
+    pending.then((outcome) =>
+      assert.fail(`step settled before ${what}: ${outcome.error?.message ?? "no error"}`),
+    ),
+  ]);
 const requestCount = (cdp, expression = SCRIPT) =>
   cdp.rpc.filter(
     ({ method, params }) => method === "Runtime.evaluate" && params.expression === expression,
@@ -75,12 +85,14 @@ function fixtureTree() {
 function traceRpc(cdp) {
   cdp.rpc = [];
   const original = CdpConnection.prototype.send;
-  CdpConnection.prototype.send = function (method, params, sessionId) {
+  const traced = function (method, params, sessionId) {
     cdp.rpc.push({ method, params, sessionId });
     return original.call(this, method, params, sessionId);
   };
+  CdpConnection.prototype.send = traced;
   return () => {
-    CdpConnection.prototype.send = original;
+    // only while this tracer is still the installed one: never undo a later fixture's tracer
+    if (CdpConnection.prototype.send === traced) CdpConnection.prototype.send = original;
   };
 }
 
@@ -112,7 +124,7 @@ for (const world of ["page", "isolated"]) {
       );
       const pending = outcomeOf(actions.evaluate(SCRIPT, { world }, effect));
       // When the handler really ran, and only its answer is replaced (socket stays live).
-      await gate.handled;
+      await factOr(gate.handled, pending, "the provider handled the script");
       assert.equal(handled(), 1);
       gate.release();
       const { error } = await pending;
@@ -132,7 +144,7 @@ for (const world of ["page", "isolated"]) {
       { error: "Cannot find context with specified id" },
     );
     const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world }, "read_only"));
-    await gate.handled;
+    await factOr(gate.handled, pending, "the provider handled the read");
     gate.release();
     const result = await pending;
     assert.equal(result.error, undefined);
@@ -153,14 +165,14 @@ test("Scenario: Given a declared read; When both context replies fail; Then stop
     method === "Runtime.evaluate" && params.expression === READ_SCRIPT;
   const first = cdp.gateReplyAfterHandled(matches, { error: CONTEXT_LOST });
   const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world: "page" }, "read_only"));
-  const firstRequest = await first.handled;
+  const firstRequest = await factOr(first.handled, pending, "the provider handled the first read");
   // The fake's send gate also sees a released reply; exclude the first request explicitly.
   const second = cdp.gateReplyAfterHandled(
     (message) => message.id !== firstRequest.id && matches(message),
     { error: CONTEXT_LOST },
   );
   first.release();
-  await second.handled;
+  await factOr(second.handled, pending, "the provider handled the recovery read");
   second.release();
   assert.equal((await pending).error?.message, CONTEXT_LOST);
   assert.equal(handled(), 2);
@@ -175,7 +187,7 @@ test("Scenario: Given a declared read; When permission error mentions context; T
     { error: message },
   );
   const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world: "page" }, "read_only"));
-  await gate.handled;
+  await factOr(gate.handled, pending, "the provider handled the read");
   gate.release();
   assert.equal((await pending).error?.message, message);
   assert.equal(handled(), 1);
@@ -190,7 +202,7 @@ for (const world of ["page", "isolated"]) {
       error: CONTEXT_LOST,
     });
     const pending = outcomeOf(actions.evaluate(SCRIPT, { world }, "mutating"));
-    await gate.handled;
+    await factOr(gate.handled, pending, `the provider handled ${method}`);
     assert.equal(handled(), 0, "no arbitrary body was sent during failed acquisition");
     gate.release();
     const result = await pending;
@@ -223,46 +235,67 @@ function diskReceipts(dir) {
     .filter((entry) => entry.artifact_kind === "test-capabilities.mutation.receipt");
 }
 
-async function givenSession(body) {
+// The runtime variables the in-process product reads; this fixture is their only owner.
+const RUNTIME_ENV_KEYS = [
+  "TEST_CAPABILITIES_CDP_ENDPOINT",
+  "TEST_CAPABILITIES_SURF_BIN",
+  "TEST_CAPABILITIES_SURF_GO_BIN",
+  "TEST_CAPABILITIES_SURF_GO_REPO",
+];
+
+async function givenSession(t, body) {
   const fixture = fixtureTree();
   const cdp = await startFakeCdp({ pages: { P1: { url: PAGE, tree: fixture.tree } } });
   const restore = traceRpc(cdp);
   const surf = createFakeSurf({ pages: readyPages({ [PAGE]: { links: [] } }) });
   const dir = mkdtempSync(path.join(os.tmpdir(), "cdp-context-receipts-"));
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-  process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+  const previous = Object.fromEntries(RUNTIME_ENV_KEYS.map((key) => [key, process.env[key]]));
   const sessions = [];
-  try {
-    await withFakeSurfEnv(surf.path, async () => {
-      const makeSession = () => {
-        const context = createRunContext({
-          operationId: "surf.apply",
-          effect: SESSION_LIFECYCLE_EFFECT,
-          env: {
-            ...process.env,
-            TEST_CAPABILITIES_RECEIPTS_DIR: dir,
-            TEST_CAPABILITIES_RECEIPTS_EPHEMERAL: "1",
-          },
-          config: { mutation: { allowOrigins: ["https://context.example"] } },
-        });
-        const session = new SurfSession({ context, url: PAGE });
-        sessions.push(session);
-        return { session, context };
-      };
-      const initial = makeSession();
-      await initial.session.open();
-      await initial.session.gate();
-      await body({ ...fixture, ...initial, makeSession, cdp, surf, dir });
+  let live = true;
+  // Registered, not behind the body's `finally`: the runner ends a scenario at its bound without
+  // settling the body, and the fake's listening socket would then keep the file alive.
+  t.after(async () => {
+    live = false;
+    // only while this fixture still owns the environment: never undo a later fixture's values
+    if (process.env.TEST_CAPABILITIES_CDP_ENDPOINT === cdp.url) {
+      for (const key of RUNTIME_ENV_KEYS) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
+    try {
+      for (const session of sessions) await session.close();
+    } finally {
+      surf.cleanup();
+      await cdp.close();
+      restore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+  process.env.TEST_CAPABILITIES_SURF_BIN = surf.path;
+  delete process.env.TEST_CAPABILITIES_SURF_GO_BIN;
+  delete process.env.TEST_CAPABILITIES_SURF_GO_REPO;
+  const makeSession = () => {
+    if (!live) throw new Error("givenSession: this fixture was already torn down");
+    const context = createRunContext({
+      operationId: "surf.apply",
+      effect: SESSION_LIFECYCLE_EFFECT,
+      env: {
+        ...process.env,
+        TEST_CAPABILITIES_RECEIPTS_DIR: dir,
+        TEST_CAPABILITIES_RECEIPTS_EPHEMERAL: "1",
+      },
+      config: { mutation: { allowOrigins: ["https://context.example"] } },
     });
-  } finally {
-    for (const session of sessions) await session.close();
-    if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-    else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
-    surf.cleanup();
-    await cdp.close();
-    restore();
-    rmSync(dir, { recursive: true, force: true });
-  }
+    const session = new SurfSession({ context, url: PAGE });
+    sessions.push(session);
+    return { session, context };
+  };
+  const initial = makeSession();
+  await initial.session.open();
+  await initial.session.gate();
+  await body({ ...fixture, ...initial, makeSession, cdp, surf, dir });
 }
 
 const scriptStep = (declare = MUTATE) => ({
@@ -276,68 +309,67 @@ const scriptStep = (declare = MUTATE) => ({
 });
 
 for (const replacement of ["available", "missing"]) {
-  test(`Scenario: Given owned mutating step and ${replacement} replacement; When handled before context error; Then unknown receipt locks replay`, async () => {
-    await givenSession(async ({ session, context, makeSession, cdp, tree, handled, surf, dir }) => {
-      const gate = cdp.gateReplyAfterHandled(
-        ({ method, params }) => method === "Runtime.evaluate" && params.expression === SCRIPT,
-        { error: CONTEXT_LOST },
-      );
-      const pending = outcomeOf(session.step(scriptStep()));
-      // wait for the fact, and fail at once if the step settles without it
-      await Promise.race([
-        gate.handled,
-        pending.then(() => assert.fail("step settled before the provider handled the script")),
-      ]);
-      assert.equal(handled(), 1, "simulated target effect preceded answer loss");
-      assert.equal(
-        context.ledger.receipts()[0].outcome,
-        "attempting",
-        "write-ahead receipt already exists",
-      );
-      if (replacement === "missing") tree.noPageWorld = true;
-      gate.release();
-      const { error } = await pending;
-      const [receipt] = context.ledger.receipts();
-      assert.equal(
-        receipt.outcome,
-        "unknown",
-        "possible execution is neither applied nor definitely failed",
-      );
-      assert.equal(error?.code, "mutation_outcome_unknown");
-      // The ledger's public error directs the operator to the receipt; the receipt
-      // must retain the original CDP cause, not a later fresh-acquisition refusal.
-      assert.match(error.message, /Receipt .*records the attempt/i);
-      assert.equal(handled(), 1);
-      assert.equal(requestCount(cdp), 1);
-      assert.equal(receipt.error.code, "mutation_outcome_unknown");
-      assert.match(
-        receipt.error.message,
-        /Execution context was destroyed/,
-        "fresh-acquisition failure cannot mask the original possible execution",
-      );
-      assert.equal(
-        diskReceipts(dir).find((entry) => entry.receipt_id === receipt.receipt_id).outcome,
-        "unknown",
-      );
-      await assert.rejects(session.step(scriptStep()), { code: "mutation_replay_refused" });
-      tree.noPageWorld = false;
-      const fresh = makeSession();
-      assert.notEqual(fresh.context.runId, context.runId);
-      await fresh.session.open();
-      await fresh.session.gate();
-      const before = { requests: cdp.rpc.length, calls: surf.calls().length };
-      await assert.rejects(fresh.session.step(scriptStep()), {
-        code: "mutation_replay_refused",
-      });
-      assert.equal(cdp.rpc.length, before.requests, "cross-run refusal before CDP dispatch");
-      assert.equal(surf.calls().length, before.calls, "no CLI fallback replay");
-      assert.equal(handled(), 1);
-    });
+  test(`Scenario: Given owned mutating step and ${replacement} replacement; When handled before context error; Then unknown receipt locks replay`, async (t) => {
+    await givenSession(
+      t,
+      async ({ session, context, makeSession, cdp, tree, handled, surf, dir }) => {
+        const gate = cdp.gateReplyAfterHandled(
+          ({ method, params }) => method === "Runtime.evaluate" && params.expression === SCRIPT,
+          { error: CONTEXT_LOST },
+        );
+        const pending = outcomeOf(session.step(scriptStep()));
+        await factOr(gate.handled, pending, "the provider handled the script");
+        assert.equal(handled(), 1, "simulated target effect preceded answer loss");
+        assert.equal(
+          context.ledger.receipts()[0].outcome,
+          "attempting",
+          "write-ahead receipt already exists",
+        );
+        if (replacement === "missing") tree.noPageWorld = true;
+        gate.release();
+        const { error } = await pending;
+        const [receipt] = context.ledger.receipts();
+        assert.equal(
+          receipt.outcome,
+          "unknown",
+          "possible execution is neither applied nor definitely failed",
+        );
+        assert.equal(error?.code, "mutation_outcome_unknown");
+        // The ledger's public error directs the operator to the receipt; the receipt
+        // must retain the original CDP cause, not a later fresh-acquisition refusal.
+        assert.match(error.message, /Receipt .*records the attempt/i);
+        assert.equal(handled(), 1);
+        assert.equal(requestCount(cdp), 1);
+        assert.equal(receipt.error.code, "mutation_outcome_unknown");
+        assert.match(
+          receipt.error.message,
+          /Execution context was destroyed/,
+          "fresh-acquisition failure cannot mask the original possible execution",
+        );
+        assert.equal(
+          diskReceipts(dir).find((entry) => entry.receipt_id === receipt.receipt_id).outcome,
+          "unknown",
+        );
+        await assert.rejects(session.step(scriptStep()), { code: "mutation_replay_refused" });
+        tree.noPageWorld = false;
+        const fresh = makeSession();
+        assert.notEqual(fresh.context.runId, context.runId);
+        await fresh.session.open();
+        await fresh.session.gate();
+        const before = { requests: cdp.rpc.length, calls: surf.calls().length };
+        await assert.rejects(fresh.session.step(scriptStep()), {
+          code: "mutation_replay_refused",
+        });
+        assert.equal(cdp.rpc.length, before.requests, "cross-run refusal before CDP dispatch");
+        assert.equal(surf.calls().length, before.calls, "no CLI fallback replay");
+        assert.equal(handled(), 1);
+      },
+    );
   });
 }
 
-test("Scenario: Given no page context before a mutation; When acquisition refuses; Then failed receipt and zero script sends", async () => {
-  await givenSession(async ({ session, context, cdp, tree, handled }) => {
+test("Scenario: Given no page context before a mutation; When acquisition refuses; Then failed receipt and zero script sends", async (t) => {
+  await givenSession(t, async ({ session, context, cdp, tree, handled }) => {
     tree.noPageWorld = true;
     await assert.rejects(session.step(scriptStep()), { code: "action_frame_unknown" });
     assert.equal(context.ledger.receipts()[0].outcome, "failed");
@@ -346,14 +378,14 @@ test("Scenario: Given no page context before a mutation; When acquisition refuse
   });
 });
 
-test("Scenario: Given declared session read; When its context is lost; Then read recovers without a mutation receipt", async () => {
-  await givenSession(async ({ session, context, cdp, handled }) => {
+test("Scenario: Given declared session read; When its context is lost; Then read recovers without a mutation receipt", async (t) => {
+  await givenSession(t, async ({ session, context, cdp, handled }) => {
     const gate = cdp.gateReplyAfterHandled(
       ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
       { error: CONTEXT_LOST },
     );
     const pending = outcomeOf(session.step(scriptStep(READ)));
-    await gate.handled;
+    await factOr(gate.handled, pending, "the provider handled the read");
     gate.release();
     assert.equal((await pending).error, undefined);
     assert.equal(handled(), 2);
@@ -383,7 +415,7 @@ test("Scenario: Given flow condition read; When context is stale; Then explicit 
       "main",
     ),
   );
-  await gate.handled;
+  await factOr(gate.handled, pending, "the provider handled the condition read");
   gate.release();
   assert.equal((await pending).error, undefined);
   assert.equal(

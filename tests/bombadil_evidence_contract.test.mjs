@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { legacyScript, legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { executeTestOperation } = await importRuntimeModule("index.js");
+const TIMEOUT_MS = 150;
 
 // Exercise the public operation, not a reconstruction of its determination or summary.
+// The helper budgets run on a frozen clock: a slow host can delay the fake for any length of time
+// without turning its answer into a timeout, and the timeout scenario expires exactly its own
+// budget once the fake has shown that it is running (AK11249).
 async function run(t, type, script, { mixed, missing, timeout, denied, pair, old, replay } = {}) {
+  const clock = freezeBudgets(t); // first: its cleanup runs before the directory is removed
   const dir = mkdtempSync(path.join(os.tmpdir(), "bombadil-proof-"));
   const binary = path.join(dir, "bombadil");
   const config = path.join(dir, "suite.yaml");
@@ -49,7 +55,7 @@ async function run(t, type, script, { mixed, missing, timeout, denied, pair, old
         probe: {
           type,
           enabled: true,
-          duration: timeout ? "150ms" : "2s",
+          duration: timeout ? `${TIMEOUT_MS}ms` : "2s",
           ...(old ? { bombadil: { output_path: traceFile } } : {}),
           ...(replay ? { bombadil: { reproduce_trace: traceFile } } : {}),
         },
@@ -67,7 +73,13 @@ async function run(t, type, script, { mixed, missing, timeout, denied, pair, old
       chaos: { enabled: false },
     }),
   );
-  const { result, summary } = await executeTestOperation({ config });
+  const pending = executeTestOperation({ config });
+  if (timeout) {
+    // The fake wrote its marker after its banner and now stalls: expire exactly its budget.
+    await clock.until(() => existsSync(`${binary}.started`), pending);
+    await clock.expire(pending, TIMEOUT_MS);
+  }
+  const { result, summary } = await pending;
   const observation = result.observations.find((entry) => entry.agent === "probe");
   assert.ok(observation);
   assert.deepEqual(summary.coverage, result.coverage);
@@ -125,7 +137,9 @@ for (const type of ["bombadil", "terminal-fuzzer"]) {
     assert.equal(actual.result.findings[0].id, "probe-outcome-unknown");
   });
   test(`${type}: time budget with output is not proof`, async (t) => {
-    const actual = await run(t, type, `${banner}\nexec sleep 30`, { timeout: true });
+    const actual = await run(t, type, `${banner}\n: > "$0.started"\nexec sleep 600`, {
+      timeout: true,
+    });
     noProof(actual, "indeterminate");
     assert.equal(actual.observation.outcome.class, "timeout");
     assert.equal(actual.summary.bases.indeterminate, 1);

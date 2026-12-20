@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
@@ -13,6 +14,8 @@ const {
   runBombadilTerminalTest,
 } = await importRuntimeModule("core/bombadil-runtime.js");
 
+// Every test below that starts a fake Bombadil freezes the budget clock first: the 3000 ms
+// version probe and the action budget are then never raced by a slow shell start (AK11249).
 function writeExecutable(filePath, script = "#!/bin/sh\nexit 0\n") {
   mkdirSync(path.dirname(filePath), { recursive: true });
   writeFileSync(filePath, legacyScript(script), { mode: 0o755 });
@@ -140,7 +143,8 @@ test("workspace contrib Bombadil checkout without a build falls back to vendored
   }
 });
 
-test("runBombadil forwards Bombadil 0.5 web options fail-closed", async () => {
+test("runBombadil forwards Bombadil 0.5 web options fail-closed", async (t) => {
+  freezeBudgets(t);
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-options-"));
   const fakeBinary = path.join(tempDir, "bombadil");
   writeExecutable(
@@ -199,7 +203,8 @@ test("runBombadil forwards Bombadil 0.5 web options fail-closed", async () => {
   }
 });
 
-test("runBombadil supports Bombadil 0.5 trace reproduction without exit-on-violation", async () => {
+test("runBombadil supports Bombadil 0.5 trace reproduction without exit-on-violation", async (t) => {
+  freezeBudgets(t);
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-reproduce-"));
   const fakeBinary = path.join(tempDir, "bombadil");
   const traceFile = path.join(tempDir, "trace.jsonl");
@@ -231,10 +236,11 @@ test("runBombadil supports Bombadil 0.5 trace reproduction without exit-on-viola
   }
 });
 
-// Both terminal fakes exit immediately. Bound hangs without racing shell startup under c8 load.
+// Both terminal fakes exit immediately. Under the frozen clock the value is only passed on.
 const terminalFakeBudgetMs = 10_000;
 
-test("runBombadilTerminalTest runs bombadil terminal test with a bounded target command", async () => {
+test("runBombadilTerminalTest runs bombadil terminal test with a bounded target command", async (t) => {
+  freezeBudgets(t);
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-terminal-"));
   const fakeBinary = path.join(tempDir, "bombadil");
   writeExecutable(
@@ -266,7 +272,8 @@ test("runBombadilTerminalTest runs bombadil terminal test with a bounded target 
   }
 });
 
-test("runBombadilTerminalTest rejects no-op binaries that exit successfully without terminal evidence", async () => {
+test("runBombadilTerminalTest rejects no-op binaries that exit successfully without terminal evidence", async (t) => {
+  freezeBudgets(t);
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-terminal-noop-"));
   const noopBinary = path.join(tempDir, "bombadil");
   writeExecutable(noopBinary, "#!/bin/sh\nexit 0\n");
@@ -290,7 +297,8 @@ test("runBombadilTerminalTest rejects no-op binaries that exit successfully with
   }
 });
 
-test("runBombadil rejects no-op binaries that exit successfully without Bombadil evidence", async () => {
+test("runBombadil rejects no-op binaries that exit successfully without Bombadil evidence", async (t) => {
+  freezeBudgets(t);
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-noop-"));
   const noopBinary = path.join(tempDir, "bombadil");
   writeExecutable(noopBinary, "#!/bin/sh\nexit 0\n");
@@ -312,7 +320,8 @@ test("runBombadil rejects no-op binaries that exit successfully without Bombadil
   }
 });
 
-test("runBombadil surfaces missing-build guidance when TEST_CAPABILITIES_BOMBADIL_REPO points at an unbuilt checkout", async () => {
+test("runBombadil surfaces missing-build guidance when TEST_CAPABILITIES_BOMBADIL_REPO points at an unbuilt checkout", async (t) => {
+  freezeBudgets(t);
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-bombadil-run-"));
   const repoRoot = path.join(tempDir, "bombadil");
   mkdirSync(repoRoot, { recursive: true });

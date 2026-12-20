@@ -5,7 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import test, { afterEach } from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
-import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { createFakeSurf } from "./helpers/fake-surf.mjs";
 import {
   cdpTree,
   DONE,
@@ -49,6 +49,15 @@ async function until(predicate) {
   assert.ok(predicate(), "condition became true within the fixture bound");
 }
 
+// The runtime variables the in-process product reads. withFakes is their only owner: a second
+// owner that restored them when an abandoned body settled wrote a dead fixture's endpoint back
+// under the next test (AK11249).
+const RUNTIME_ENV_KEYS = [
+  "TEST_CAPABILITIES_CDP_ENDPOINT",
+  "TEST_CAPABILITIES_SURF_BIN",
+  "TEST_CAPABILITIES_SURF_GO_BIN",
+  "TEST_CAPABILITIES_SURF_GO_REPO",
+];
 let teardownCurrent;
 afterEach(async () => {
   const teardown = teardownCurrent;
@@ -66,7 +75,7 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
   const pages = { P1: { url: PAGE, tree } };
   const cdp = await startFakeCdp({ pages, ...cdpOptions });
   const sessions = [];
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
+  const previous = Object.fromEntries(RUNTIME_ENV_KEYS.map((key) => [key, process.env[key]]));
   const originalOpen = SurfSession.prototype.open;
   let live = true;
   let dir;
@@ -80,9 +89,12 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
     torn ??= (async () => {
       live = false;
       if (SurfSession.prototype.open === trackedOpen) SurfSession.prototype.open = originalOpen;
+      // only while this fixture still owns the environment: never undo a later fixture's values
       if (process.env.TEST_CAPABILITIES_CDP_ENDPOINT === cdp.url) {
-        if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-        else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
+        for (const key of RUNTIME_ENV_KEYS) {
+          if (previous[key] === undefined) delete process.env[key];
+          else process.env[key] = previous[key];
+        }
       }
       let failure;
       for (const session of sessions) {
@@ -106,33 +118,34 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
   try {
     dir = mkdtempSync(path.join(os.tmpdir(), "tc-crash-"));
     process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+    process.env.TEST_CAPABILITIES_SURF_BIN = surf.path;
+    delete process.env.TEST_CAPABILITIES_SURF_GO_BIN;
+    delete process.env.TEST_CAPABILITIES_SURF_GO_REPO;
     SurfSession.prototype.open = trackedOpen;
-    await withFakeSurfEnv(surf.path, async () => {
-      const context = createRunContext({
-        operationId: "surf.apply",
-        effect: SESSION_LIFECYCLE_EFFECT,
-        env: {
-          ...process.env,
-          TEST_CAPABILITIES_RECEIPTS_DIR: path.join(dir, "receipts"),
-          TEST_CAPABILITIES_RECEIPTS_EPHEMERAL: "1",
-        },
-        config: { mutation: { allowOrigins: ["https://shop.example"] } },
-      });
-      const makeSession = () => {
-        if (!live) throw new Error("withFakes: this fixture was already torn down");
-        return new SurfSession({ context, url: PAGE });
-      };
-      await body({
-        surf,
-        cdp,
-        tree,
-        pages,
-        dir,
-        config: writeConfig(dir),
-        context,
-        sessions,
-        makeSession,
-      });
+    const context = createRunContext({
+      operationId: "surf.apply",
+      effect: SESSION_LIFECYCLE_EFFECT,
+      env: {
+        ...process.env,
+        TEST_CAPABILITIES_RECEIPTS_DIR: path.join(dir, "receipts"),
+        TEST_CAPABILITIES_RECEIPTS_EPHEMERAL: "1",
+      },
+      config: { mutation: { allowOrigins: ["https://shop.example"] } },
+    });
+    const makeSession = () => {
+      if (!live) throw new Error("withFakes: this fixture was already torn down");
+      return new SurfSession({ context, url: PAGE });
+    };
+    await body({
+      surf,
+      cdp,
+      tree,
+      pages,
+      dir,
+      config: writeConfig(dir),
+      context,
+      sessions,
+      makeSession,
     });
   } finally {
     await teardown();

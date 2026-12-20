@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { legacyScript, legacyTrace, writeTrace } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
@@ -183,7 +192,11 @@ test("cli-tester refuses an unparseable target command line", async () => {
   assert.match(result.findings[0].evidence[0], /Unterminated quote/);
 });
 
-test("bombadil forwards its 0.5 options and reports a completed bounded run", async () => {
+// The tests below run a fake Bombadil in this process. Their helper budgets run on a frozen clock:
+// a slow host can delay the fake for any length of time without turning its answer into a
+// timeout, and only the budget test expires a budget, by exactly its length (AK11249).
+test("bombadil forwards its 0.5 options and reports a completed bounded run", async (t) => {
+  freezeBudgets(t);
   const dir = tempDir("bombadil-ok");
   const binary = path.join(dir, "bombadil");
   const argvLog = path.join(dir, "argv.log");
@@ -217,7 +230,8 @@ test("bombadil forwards its 0.5 options and reports a completed bounded run", as
   }
 });
 
-test("bombadil renders a property violation with the trace and specification evidence", async () => {
+test("bombadil renders a property violation with the trace and specification evidence", async (t) => {
+  freezeBudgets(t);
   const dir = tempDir("bombadil-violation");
   const binary = path.join(dir, "bombadil");
   const trace = path.join(dir, "trace.jsonl");
@@ -252,7 +266,8 @@ test("bombadil renders a property violation with the trace and specification evi
   }
 });
 
-test("bombadil refuses a stale trace file as evidence for this run", async () => {
+test("bombadil refuses a stale trace file as evidence for this run", async (t) => {
+  freezeBudgets(t);
   const dir = tempDir("bombadil-stale");
   const binary = path.join(dir, "bombadil");
   const trace = path.join(dir, "old-trace.jsonl");
@@ -282,7 +297,8 @@ test("bombadil refuses a stale trace file as evidence for this run", async () =>
   }
 });
 
-test("a bombadil run that leaves no trace and no output is in doubt, not a plain failure", async () => {
+test("a bombadil run that leaves no trace and no output is in doubt, not a plain failure", async (t) => {
+  freezeBudgets(t);
   const dir = tempDir("bombadil-noop");
   const binary = path.join(dir, "bombadil");
   writeExecutable(binary, "#!/bin/sh\nexit 0\n");
@@ -330,18 +346,23 @@ test("a bombadil run that leaves no trace and no output is in doubt, not a plain
   }
 });
 
-test("bombadil records an exhausted budget as indeterminate instead of a violation", async () => {
+test("bombadil records an exhausted budget as indeterminate instead of a violation", async (t) => {
+  const clock = freezeBudgets(t);
   const dir = tempDir("bombadil-budget");
   const binary = path.join(dir, "bombadil");
-  writeExecutable(binary, "#!/bin/sh\necho 'starting test' >&2\nsleep 30\n");
+  writeExecutable(binary, "#!/bin/sh\necho 'starting test' >&2\n: > \"$0.started\"\nsleep 600\n");
 
   try {
-    const result = await withBombadilBinary(binary, () =>
+    const run = withBombadilBinary(binary, () =>
       new BombadilAgent("bombadil", 150, undefined).execute(
         { web: "https://example.com" },
         agentContext(),
       ),
     );
+    // The fake wrote its marker after its output and now stalls: expire exactly its budget.
+    await clock.until(() => existsSync(`${binary}.started`), run);
+    await clock.expire(run, 150);
+    const result = await run;
 
     assert.deepEqual(result.findings, []);
     assert.deepEqual(result.coverage, {});
@@ -351,7 +372,8 @@ test("bombadil records an exhausted budget as indeterminate instead of a violati
   }
 });
 
-test("terminal-fuzzer runs its own command and reports its subject without claiming target evidence", async () => {
+test("terminal-fuzzer runs its own command and reports its subject without claiming target evidence", async (t) => {
+  freezeBudgets(t);
   const dir = tempDir("terminal-ok");
   const binary = path.join(dir, "bombadil");
   writeExecutable(binary, "#!/bin/sh\necho 'terminal test started' >&2\nexit 0\n");
@@ -373,7 +395,8 @@ test("terminal-fuzzer runs its own command and reports its subject without claim
   }
 });
 
-test("terminal-fuzzer reports a non-zero terminal exit as a runtime failure it cannot attribute", async () => {
+test("terminal-fuzzer reports a non-zero terminal exit as a runtime failure it cannot attribute", async (t) => {
+  freezeBudgets(t);
   const dir = tempDir("terminal-nonzero");
   const binary = path.join(dir, "bombadil");
   writeExecutable(binary, "#!/bin/sh\necho 'terminal property check failed' >&2\nexit 4\n");
