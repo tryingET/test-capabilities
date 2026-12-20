@@ -54,6 +54,21 @@ export const ReplacementValidationRequestSchema = z
 
 export type ReplacementValidationRequest = z.infer<typeof ReplacementValidationRequestSchema>;
 
+/**
+ * One pending proof requirement in a result (AK7903). v1 never runs a proof, so
+ * `not_run` is the only status; satisfaction needs an executing result v2.
+ */
+export const ReplacementValidationProofRequirementSchema = z
+  .object({
+    code: z.string().min(1),
+    status: z.literal("not_run"),
+  })
+  .strict();
+
+export type ReplacementValidationProofRequirement = z.infer<
+  typeof ReplacementValidationProofRequirementSchema
+>;
+
 export type ReplacementValidationStatus = "planned" | "unsupported";
 
 export interface ReplacementValidationDiagnostic {
@@ -80,6 +95,8 @@ export interface ReplacementValidationResult {
     dryRun: boolean;
   };
   selectedCommands: ReplacementValidationSelectedCommand[];
+  /** Always present: one entry per `requestSummary.requiredProofCodes` entry, same order. */
+  proofRequirements: ReplacementValidationProofRequirement[];
   execution: {
     executed: false;
     reason: string;
@@ -93,10 +110,41 @@ const DEP_SURGEON_REF_KINDS = new Set(["dep-surgeon-plan", "dep-surgeon-result"]
 const RESULT_AUTHORITY =
   "Replacement validation planning is target validation guidance only; it does not authorize mutation, dependency change, removal, replacement, merge, release, exploitability claims, disclosure claims, or trust certification.";
 
+/** Each request code verbatim and in request order, unknown and repeated codes kept (R1). */
+function proofRequirementLedger(codes: string[]): ReplacementValidationProofRequirement[] {
+  return codes.map((code) => ({ code, status: "not_run" }));
+}
+
+/**
+ * A dep-surgeon request without proof codes is accepted by request v1 but cannot be
+ * told apart from codes lost in transport, so it is flagged, never refused (R3).
+ */
+function proofCodesAbsentDiagnostics(
+  request: ReplacementValidationRequest,
+): ReplacementValidationDiagnostic[] {
+  const kind = request.candidateChangeRef?.kind;
+  if (
+    kind === undefined ||
+    !DEP_SURGEON_REF_KINDS.has(kind) ||
+    (request.impactScope?.requiredProofCodes.length ?? 0) > 0
+  ) {
+    return [];
+  }
+  return [
+    {
+      level: "warning",
+      code: "replacementValidation.proofCodesAbsent",
+      message:
+        "The dep-surgeon request has no impactScope.requiredProofCodes, so proofRequirements is empty; that does not mean the candidate has no proof requirements, and the dep-surgeon plan's codes stay outstanding.",
+    },
+  ];
+}
+
 function unsupportedResult(
   diagnostics: ReplacementValidationDiagnostic[],
   parsedRequest?: ReplacementValidationRequest,
 ): ReplacementValidationResult {
+  const requiredProofCodes = parsedRequest?.impactScope?.requiredProofCodes ?? [];
   return {
     schemaVersion: REPLACEMENT_VALIDATION_RESULT_SCHEMA_VERSION,
     status: "unsupported",
@@ -107,10 +155,11 @@ function unsupportedResult(
         : {}),
       packageNames: parsedRequest?.impactScope?.packageNames ?? [],
       changedPaths: parsedRequest?.impactScope?.changedPaths ?? [],
-      requiredProofCodes: parsedRequest?.impactScope?.requiredProofCodes ?? [],
+      requiredProofCodes,
       dryRun: parsedRequest?.dryRun ?? true,
     },
     selectedCommands: [],
+    proofRequirements: proofRequirementLedger(requiredProofCodes),
     execution: {
       executed: false,
       reason:
@@ -204,10 +253,12 @@ export function createReplacementValidationPlan(input: unknown): ReplacementVali
     }
   }
 
+  // only errors make a request unsupported; the warning is added on both paths
   if (diagnostics.length > 0) {
-    return unsupportedResult(diagnostics, request);
+    return unsupportedResult([...diagnostics, ...proofCodesAbsentDiagnostics(request)], request);
   }
 
+  const requiredProofCodes = request.impactScope?.requiredProofCodes ?? [];
   return {
     schemaVersion: REPLACEMENT_VALIDATION_RESULT_SCHEMA_VERSION,
     status: "planned",
@@ -216,7 +267,7 @@ export function createReplacementValidationPlan(input: unknown): ReplacementVali
       candidateChangeRef: request.candidateChangeRef,
       packageNames: request.impactScope?.packageNames ?? [],
       changedPaths: request.impactScope?.changedPaths ?? [],
-      requiredProofCodes: request.impactScope?.requiredProofCodes ?? [],
+      requiredProofCodes,
       dryRun: request.dryRun,
     },
     selectedCommands: (request.impactScope?.validationCommands ?? []).map((command) => ({
@@ -225,12 +276,13 @@ export function createReplacementValidationPlan(input: unknown): ReplacementVali
       authority:
         "Command selection is a validation plan only; execution requires an explicit caller.",
     })),
+    proofRequirements: proofRequirementLedger(requiredProofCodes),
     execution: {
       executed: false,
       reason:
         "Replacement validation membrane only plans target-owned validation commands and never mutates dependencies.",
     },
-    diagnostics: createPlannedDiagnostics(request),
+    diagnostics: [...createPlannedDiagnostics(request), ...proofCodesAbsentDiagnostics(request)],
     nonAuthorizations: REPLACEMENT_VALIDATION_NON_AUTHORIZATIONS,
     authority: RESULT_AUTHORITY,
   };

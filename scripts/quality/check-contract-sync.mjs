@@ -19,9 +19,10 @@
  *   5. unions: the `CliRoute` and `CliOperationResult` unions rendered in
  *      `docs/api/types.md` have the same members as
  *      `src/core/operations/types.ts` (review A20);
- *   6. schemas: every file under `schemas/` names itself consistently and the
+ *   6. schemas: every file under `schemas/` names itself consistently, the
  *      request schema's object properties equal the zod schema the runtime
- *      parses with;
+ *      parses with, and the result's proof-requirement ledger node equals the
+ *      zod schema its TS type is inferred from, status constant included (AK7903);
  *   7. config mirror: `RuntimeConfigLike` is still derived from the config
  *      schema rather than hand-mirrored (adjudication claim 49).
  *
@@ -500,7 +501,7 @@ export async function runContractSync(options = {}) {
 
   // 6. schemas
   failures.push(...checkSchemas(root, replacement));
-  notes.push("schemas: names and request properties compared to the zod schema");
+  notes.push("schemas: names, request properties and result ledger compared to the zod schemas");
 
   // 7. config mirror (adjudication claim 49)
   const configSource = read(root, "src/core/config.ts");
@@ -590,6 +591,15 @@ export function checkSchemas(root, replacement) {
     }
     failures.push(...compareSchemaNode(label, node, schema));
   }
+  const resultSchema = JSON.parse(
+    readFileSync(
+      path.join(root, "schemas", "testcapabilities.replacement-validation-result.v1.schema.json"),
+      "utf8",
+    ),
+  );
+  failures.push(
+    ...checkProofLedger(resultSchema, replacement.ReplacementValidationProofRequirementSchema),
+  );
   const versionConstants = [
     replacement.REPLACEMENT_VALIDATION_REQUEST_SCHEMA_VERSION,
     replacement.REPLACEMENT_VALIDATION_RESULT_SCHEMA_VERSION,
@@ -598,6 +608,68 @@ export function checkSchemas(root, replacement) {
     if (!existsSync(path.join(root, "schemas", `${version}.schema.json`))) {
       failures.push(`schemas/: no file for the runtime's schema version ${String(version)}`);
     }
+  }
+  return failures;
+}
+
+/**
+ * The result has no zod parser, but its proof-requirement ledger entry does: the
+ * TS type is inferred from it. Its key set, required keys, closedness, the `code`
+ * string bounds and the `not_run` constant must match the published node, and the
+ * ledger must stay optional on the result, so v1 can never publish a status it
+ * cannot emit or refuse a result written before the ledger.
+ */
+export function checkProofLedger(resultSchema, zodEntry) {
+  const failures = [];
+  const ledger = resultSchema.properties?.proofRequirements;
+  if (ledger?.type !== "array" || ledger.items?.$ref !== "#/$defs/proofRequirement") {
+    failures.push("schema result.proofRequirements: not an array of #/$defs/proofRequirement");
+  }
+  const node = resultSchema.$defs?.proofRequirement;
+  if (node === undefined) {
+    failures.push(
+      "schema result.$defs.proofRequirement: the published schema has no such object node",
+    );
+    return failures;
+  }
+  const shape = unwrapZod(zodEntry)?._def?.shape?.();
+  if (!shape) {
+    failures.push(
+      "dist/core/replacement-validation.js: ReplacementValidationProofRequirementSchema is not a zod object",
+    );
+    return failures;
+  }
+  failures.push(...compareSchemaNode("result.$defs.proofRequirement", node, zodEntry));
+  const required = new Set(Array.isArray(node.required) ? node.required : []);
+  const missing = Object.keys(shape).filter((key) => !required.has(key));
+  if (missing.length > 0) {
+    failures.push(
+      `schema result.$defs.proofRequirement: required lacks ${missing.join(", ")}, which the zod entry always requires`,
+    );
+  }
+  const codeDef = unwrapZod(shape.code)?._def;
+  const minLength = codeDef?.checks?.find((check) => check.kind === "min")?.value;
+  const code = node.properties?.code;
+  if (
+    codeDef?.typeName !== "ZodString" ||
+    code?.type !== "string" ||
+    code.minLength !== minLength
+  ) {
+    failures.push(
+      `schema result.$defs.proofRequirement.code: ${JSON.stringify(code)} must be a string with minLength ${JSON.stringify(minLength)}, as the zod entry parses it`,
+    );
+  }
+  if (Array.isArray(resultSchema.required) && resultSchema.required.includes("proofRequirements")) {
+    failures.push(
+      "schema result.required: names proofRequirements, so results written before the ledger no longer validate (the field is additive in v1)",
+    );
+  }
+  const literal = unwrapZod(shape.status)?._def;
+  const status = node.properties?.status;
+  if (literal?.typeName !== "ZodLiteral" || status?.const !== literal.value || "enum" in status) {
+    failures.push(
+      `schema result.$defs.proofRequirement.status: ${JSON.stringify(status)} must be exactly the const ${JSON.stringify(literal?.value)} the runtime emits (another status needs a result v2)`,
+    );
   }
   return failures;
 }

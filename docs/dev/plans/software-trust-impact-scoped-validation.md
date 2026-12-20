@@ -119,6 +119,8 @@ A future runtime surface should emit a result shaped like this:
 
 `passed` means the requested impact scope passed the selected checks. It does not mean the replacement is globally safe, production-ready, releasable, exploitable/non-exploitable, or trust-certified.
 
+The implemented planning-only result also carries `proofRequirements`, one entry per request proof code whose only v1 status is `not_run` (AK7903, [membrane doc](../../project/dependency-replacement-validation-membrane.md#proof-requirement-ledger)). An executing result must keep that ledger and its rules R2 and R4: no code is `satisfied` without per-code evidence references, a top-level `passed` never implies that any code is satisfied, and a declined code stays outstanding for another owner.
+
 ## Selection rules
 
 Prefer the narrowest test surface that truthfully exercises the candidate's impact:

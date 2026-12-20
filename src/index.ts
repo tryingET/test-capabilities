@@ -314,6 +314,7 @@ export {
 } from "./core/receipt-store.js";
 export type {
   ReplacementValidationDiagnostic,
+  ReplacementValidationProofRequirement,
   ReplacementValidationRequest,
   ReplacementValidationResult,
   ReplacementValidationSelectedCommand,

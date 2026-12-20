@@ -55,6 +55,11 @@
       "type": "array",
       "items": { "$ref": "#/$defs/selectedCommand" }
     },
+    "proofRequirements": {
+      "description": "One entry per requestSummary.requiredProofCodes entry, same order: pending proof requirements, not proof results. Emitted on every result since AK7903; a result without it predates the ledger and says nothing about requirements.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/proofRequirement" }
+    },
     "execution": {
       "type": "object",
       "additionalProperties": false,
@@ -106,6 +111,15 @@
         "path": { "type": "string", "minLength": 1 },
         "digest": { "type": "string", "minLength": 1 },
         "note": { "type": "string", "minLength": 1 }
+      }
+    },
+    "proofRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "status"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "status": { "const": "not_run" }
       }
     },
     "selectedCommand": {

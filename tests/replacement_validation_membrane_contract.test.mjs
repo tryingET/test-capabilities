@@ -1,20 +1,25 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
+import * as contractSync from "../scripts/quality/check-contract-sync.mjs";
+import { assertSupportedSchema, schemaErrors } from "./helpers/json-schema-subset.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const binPath = new URL("../bin/test-capabilities", import.meta.url).pathname;
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const {
   createReplacementValidationPlan,
   REPLACEMENT_VALIDATION_REQUEST_SCHEMA_VERSION,
   REPLACEMENT_VALIDATION_RESULT_SCHEMA_VERSION,
 } = await importRuntimeModule("index.js");
+const replacementModule = await importRuntimeModule("core/replacement-validation.js");
 
 const schemaPaths = [
   "schemas/testcapabilities.replacement-validation-request.v1.schema.json",
@@ -288,4 +293,335 @@ test("replacement validation membrane fails closed without explicit impact scope
     result.diagnostics.some((entry) => entry.code === "replacementValidation.commandsRequired"),
     true,
   );
+});
+
+// ---------------------------------------------------------------------------
+// Proof-requirement ledger (AK7903; dep-surgeon AK7681 stage 2: proposal 4.2 and
+// tests T7-T10, decided by the 2026-11-01 adjudication Q5 and Q9)
+// ---------------------------------------------------------------------------
+
+const resultSchemaPath = "schemas/testcapabilities.replacement-validation-result.v1.schema.json";
+const resultSchema = JSON.parse(readFileSync(resultSchemaPath, "utf8"));
+
+function ledgerOf(codes) {
+  return codes.map((code) => ({ code, status: "not_run" }));
+}
+
+function withImpactScope(impactScope, overrides = {}) {
+  return validRequest({ impactScope, ...overrides });
+}
+
+const commandsOnly = {
+  packageNames: ["chalk"],
+  validationCommands: ["node --test tests/dependency_intelligence_chalk_proof.test.mjs"],
+};
+
+function proofCodesAbsent(result) {
+  return result.diagnostics.filter(
+    (entry) => entry.code === "replacementValidation.proofCodesAbsent",
+  );
+}
+
+test("T7: Given request proof codes, When the membrane plans, Then the ledger has one not_run entry per code, verbatim and in request order", () => {
+  // unknown, duplicate and oddly spelled codes stay as sent: TC keeps no code registry (Q7)
+  const codes = [
+    "terminal-rendering-equivalence",
+    "impact-scoped-tests",
+    "a-code-no-registry-knows",
+    "dependency-tree-persistence-check",
+    "impact-scoped-tests",
+    " Mixed.Case_code/v2 ",
+  ];
+  const result = createReplacementValidationPlan(
+    withImpactScope({ ...commandsOnly, requiredProofCodes: codes }),
+  );
+
+  assert.equal(result.status, "planned");
+  assert.deepEqual(result.proofRequirements, ledgerOf(codes));
+  assert.deepEqual(result.requestSummary.requiredProofCodes, codes);
+  assert.equal(result.execution.executed, false);
+  assert.deepEqual(schemaErrors(resultSchema, result), []);
+});
+
+test("T7: Given any request, When the membrane answers, Then the result carries the ledger, mirroring the parsed codes and [] when none were parsed", () => {
+  const cases = [
+    ["planned with codes", validRequest(), "planned"],
+    ["planned without the codes key", withImpactScope(commandsOnly), "planned"],
+    [
+      "unsupported: no commands",
+      withImpactScope({ packageNames: ["chalk"], requiredProofCodes: ["impact-scoped-tests"] }),
+      "unsupported",
+    ],
+    [
+      "unsupported: no candidate ref",
+      validRequest({ candidateChangeRef: undefined }),
+      "unsupported",
+    ],
+    ["unsupported: no impact scope", validRequest({ impactScope: undefined }), "unsupported"],
+    ["unparsed: unknown request key", validRequest({ requestId: "tc-1" }), "unsupported"],
+    ["unparsed: not an object", null, "unsupported"],
+  ];
+  for (const [label, request, status] of cases) {
+    const result = createReplacementValidationPlan(request);
+    assert.equal(result.status, status, label);
+    assert.equal(Object.hasOwn(result, "proofRequirements"), true, label);
+    assert.deepEqual(
+      result.proofRequirements,
+      ledgerOf(result.requestSummary.requiredProofCodes),
+      label,
+    );
+    assert.deepEqual(schemaErrors(resultSchema, result), [], label);
+  }
+  assert.deepEqual(
+    createReplacementValidationPlan(
+      withImpactScope({ packageNames: ["chalk"], requiredProofCodes: ["impact-scoped-tests"] }),
+    ).proofRequirements,
+    ledgerOf(["impact-scoped-tests"]),
+  );
+});
+
+test("T8: Given a dep-surgeon ref with absent or empty proof codes, When the membrane plans, Then a proofCodesAbsent warning appears and the status stays planned", () => {
+  for (const kind of ["dep-surgeon-plan", "dep-surgeon-result"]) {
+    for (const [label, impactScope] of [
+      ["absent", commandsOnly],
+      ["empty", { ...commandsOnly, requiredProofCodes: [] }],
+    ]) {
+      const result = createReplacementValidationPlan(
+        withImpactScope(impactScope, { candidateChangeRef: { kind, path: "out/ds.json" } }),
+      );
+      const warnings = proofCodesAbsent(result);
+      assert.equal(result.status, "planned", `${kind} ${label}`);
+      assert.equal(warnings.length, 1, `${kind} ${label}`);
+      assert.equal(warnings[0].level, "warning");
+      assert.match(warnings[0].message, /requiredProofCodes/);
+      assert.equal(
+        result.diagnostics.some((entry) => entry.level === "error"),
+        false,
+      );
+      assert.deepEqual(result.proofRequirements, []);
+      assert.deepEqual(schemaErrors(resultSchema, result), [], `${kind} ${label}`);
+    }
+  }
+});
+
+test("T8: Given codes or a non dep-surgeon ref, Then no proofCodesAbsent; Given an unsupported dep-surgeon request without codes, Then the warning joins its errors", () => {
+  assert.deepEqual(proofCodesAbsent(createReplacementValidationPlan(validRequest())), []);
+
+  const foreignRef = createReplacementValidationPlan(
+    withImpactScope(commandsOnly, {
+      candidateChangeRef: { kind: "dep-diet-review-program", path: "out/depdiet/program.json" },
+    }),
+  );
+  assert.equal(foreignRef.status, "unsupported");
+  assert.deepEqual(proofCodesAbsent(foreignRef), []);
+
+  for (const request of [
+    withImpactScope({ packageNames: ["chalk"] }),
+    validRequest({ impactScope: undefined }),
+  ]) {
+    const result = createReplacementValidationPlan(request);
+    assert.equal(result.status, "unsupported");
+    assert.equal(
+      result.diagnostics.some((entry) => entry.level === "error"),
+      true,
+    );
+    assert.equal(proofCodesAbsent(result).length, 1);
+    assert.equal(proofCodesAbsent(result)[0].level, "warning");
+  }
+
+  // an unparsed request has no ref to judge: only the parse errors are reported
+  const unparsed = createReplacementValidationPlan(
+    validRequest({ impactScope: { ...commandsOnly, requiredProofCodes: [] }, requestId: "tc-1" }),
+  );
+  assert.equal(unparsed.status, "unsupported");
+  assert.deepEqual(proofCodesAbsent(unparsed), []);
+});
+
+test("Q9: Given a candidate digest, When the membrane plans, Then requestSummary echoes it unchanged and no digest format is checked", () => {
+  for (const digest of [`sha256:${"0123456789abcdef".repeat(4)}`, "blake3:not-checked-by-tc"]) {
+    const candidateChangeRef = { kind: "dep-surgeon-plan", path: "out/ds/plan.json", digest };
+    const result = createReplacementValidationPlan(validRequest({ candidateChangeRef }));
+    assert.equal(result.status, "planned", digest);
+    assert.deepEqual(result.requestSummary.candidateChangeRef, candidateChangeRef);
+  }
+});
+
+test("T9: Given the published result schema and the zod ledger schema, Then only status not_run is accepted, with no evidence or owner fields in v1", () => {
+  const { ReplacementValidationProofRequirementSchema } = replacementModule;
+  assertSupportedSchema(resultSchema);
+  assert.deepEqual(resultSchema.properties.proofRequirements.items, {
+    $ref: "#/$defs/proofRequirement",
+  });
+  assert.deepEqual(resultSchema.$defs.proofRequirement, {
+    type: "object",
+    additionalProperties: false,
+    required: ["code", "status"],
+    properties: {
+      code: { type: "string", minLength: 1 },
+      status: { const: "not_run" },
+    },
+  });
+  // additive in v1: results written before the ledger existed stay valid
+  assert.equal(resultSchema.required.includes("proofRequirements"), false);
+
+  const planned = createReplacementValidationPlan(validRequest());
+  const historical = Object.fromEntries(
+    Object.entries(planned).filter(([key]) => key !== "proofRequirements"),
+  );
+  assert.deepEqual(schemaErrors(resultSchema, historical), []);
+
+  const evidenceRefs = [{ kind: "test-log", path: "out/impact.log" }];
+  const forged = [
+    ...["satisfied", "failed", "inconclusive", "not_owned", "passed", "NOT_RUN", ""].map(
+      (status) => ({ code: "impact-scoped-tests", status }),
+    ),
+    { code: "impact-scoped-tests", status: "satisfied", evidenceRefs },
+    { code: "impact-scoped-tests", status: "not_run", evidenceRefs },
+    { code: "impact-scoped-tests", status: "not_run", owner: "target-repo" },
+    { code: "", status: "not_run" },
+    { status: "not_run" },
+    { code: "impact-scoped-tests" },
+  ];
+  for (const entry of forged) {
+    const label = JSON.stringify(entry);
+    assert.notDeepEqual(
+      schemaErrors(resultSchema, { ...planned, proofRequirements: [entry] }),
+      [],
+      label,
+    );
+    assert.equal(
+      ReplacementValidationProofRequirementSchema.safeParse(entry).success,
+      false,
+      label,
+    );
+  }
+  assert.equal(
+    ReplacementValidationProofRequirementSchema.safeParse({ code: "x", status: "not_run" }).success,
+    true,
+  );
+});
+
+test("the schema-subset checker refuses keywords it does not implement instead of passing them", () => {
+  assert.throws(
+    () => schemaErrors({ type: "object", patternProperties: {} }, {}),
+    /unsupported keyword patternProperties/,
+  );
+  assert.throws(
+    () => assertSupportedSchema({ $defs: { never: { oneOf: [] } } }),
+    /unsupported keyword oneOf at \/\$defs\/never/,
+  );
+  assert.throws(() => schemaErrors({ $ref: "other.json#/x" }, {}), /only local \$ref/);
+  assert.deepEqual(
+    schemaErrors(
+      {
+        type: "object",
+        additionalProperties: false,
+        required: ["a"],
+        properties: { a: { const: 1 } },
+      },
+      { a: 2, b: 3 },
+    ),
+    ["/a: expected const 1, got 2", "/: unexpected property b"],
+  );
+  // a key that names an Object.prototype member is still an unexpected property
+  assert.deepEqual(
+    schemaErrors(
+      { type: "object", additionalProperties: false, properties: { a: { const: 1 } } },
+      JSON.parse('{"a":1,"constructor":1,"toString":"x","__proto__":2}'),
+    ),
+    [
+      "/: unexpected property constructor",
+      "/: unexpected property toString",
+      "/: unexpected property __proto__",
+    ],
+  );
+});
+
+function schemaRootWith(mutateResultSchema) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-ledger-sync-"));
+  mkdirSync(path.join(root, "schemas"));
+  for (const file of schemaPaths) {
+    const schema = JSON.parse(readFileSync(path.join(repoRoot, file), "utf8"));
+    if (file === resultSchemaPath) {
+      mutateResultSchema(schema);
+    }
+    writeFileSync(path.join(root, file), `${JSON.stringify(schema, null, 2)}\n`, "utf8");
+  }
+  return root;
+}
+
+test("T10: contract-sync binds the result ledger node to the zod ledger schema and names each drift", () => {
+  assert.deepEqual(contractSync.checkSchemas(repoRoot, replacementModule), []);
+
+  const drifts = [
+    [
+      "a satisfied status",
+      (schema) => {
+        schema.$defs.proofRequirement.properties.status = { enum: ["not_run", "satisfied"] };
+      },
+      /result\.\$defs\.proofRequirement\.status: .*not_run/,
+    ],
+    [
+      "an evidenceRefs property",
+      (schema) => {
+        schema.$defs.proofRequirement.properties.evidenceRefs = { type: "array" };
+      },
+      /result\.\$defs\.proofRequirement properties: unknown evidenceRefs/,
+    ],
+    [
+      "an open entry",
+      (schema) => {
+        delete schema.$defs.proofRequirement.additionalProperties;
+      },
+      /result\.\$defs\.proofRequirement: additionalProperties open but the zod object is strict/,
+    ],
+    [
+      "an entry that need not carry its status",
+      (schema) => {
+        schema.$defs.proofRequirement.required = ["code"];
+      },
+      /result\.\$defs\.proofRequirement: required lacks status/,
+    ],
+    [
+      "an unbounded code",
+      (schema) => {
+        schema.$defs.proofRequirement.properties.code = { type: "string" };
+      },
+      /result\.\$defs\.proofRequirement\.code: .*minLength 1/,
+    ],
+    [
+      "a required ledger",
+      (schema) => {
+        schema.required.push("proofRequirements");
+      },
+      /result\.required: names proofRequirements/,
+    ],
+    [
+      "no entry node",
+      (schema) => {
+        delete schema.$defs.proofRequirement;
+      },
+      /result\.\$defs\.proofRequirement: the published schema has no such object node/,
+    ],
+    [
+      "no ledger property",
+      (schema) => {
+        delete schema.properties.proofRequirements;
+      },
+      /result\.proofRequirements: not an array of #\/\$defs\/proofRequirement/,
+    ],
+  ];
+  for (const [label, mutate, expected] of drifts) {
+    const root = schemaRootWith(mutate);
+    try {
+      const failures = contractSync.checkSchemas(root, replacementModule);
+      assert.equal(
+        failures.some((failure) => expected.test(failure)),
+        true,
+        `${label}: ${failures.join(" | ") || "no failure"}`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
 });

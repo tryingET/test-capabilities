@@ -686,6 +686,8 @@ Options:
 
 This command is a validation membrane. It selects explicit target-owned validation commands from the request but does not execute them. A planned result does not authorize dependency mutation, replacement, merge, release, or trust certification.
 
+The result lists every request proof code in `proofRequirements` with status `not_run`, in request order, and its `diagnostics` carry the warning `replacementValidation.proofCodesAbsent` when a dep-surgeon request names no codes. Diagnostics are in the JSON result only (`--json` or `--out`); the plain-text output prints the status and the selected commands. See the [proof-requirement ledger](../project/dependency-replacement-validation-membrane.md#proof-requirement-ledger).
+
 ---
 
 ### `test-capabilities quantum`
