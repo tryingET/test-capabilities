@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const runtime = await importRuntimeModule("core/bombadil-runtime.js");
@@ -12,6 +13,7 @@ const { binaryEvidence } = await importRuntimeModule("core/bombadil-binary-trace
 const origin = "http://127.0.0.1:8123/";
 
 function fixture(t, mode) {
+  freezeBudgets(t); // helper budgets expire only when a test advances the clock (AK11249)
   const dir = mkdtempSync(path.join(os.tmpdir(), "checkbox-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "fake.mjs");

@@ -85,6 +85,11 @@ Both only turn a hang into a failure; neither decides a product verdict. Do not 
 `{ timeout }` to bound a wait: node:test ends the test at that deadline without settling its body,
 so teardown behind the body's `finally` never runs and the next test starts under the old one.
 Register teardown with `t.after`/`afterEach` and wait for facts, not durations.
+A test that runs a fake helper process in its own process freezes the budget clock with
+`freezeBudgets(t)` from `tests/helpers/frozen-budgets.mjs`: a helper budget then expires only when
+the test advances the clock by exactly that budget, after waiting for a fact the helper wrote. Do
+not sleep, retry or lengthen a budget instead. Tests that run the CLI in a child process cannot use
+it and keep the product's real budgets.
 When checking that an initially empty `TMPDIR` stays empty with npm 12, set
 `NODE_DISABLE_COMPILE_CACHE=1` before launching npm: its own startup cache precedes repo scripts.
 

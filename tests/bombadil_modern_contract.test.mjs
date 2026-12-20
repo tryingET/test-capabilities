@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const runtime = await importRuntimeModule("core/bombadil-runtime.js");
@@ -23,6 +24,7 @@ const remoteDebugger = "http://127.0.0.1:9122";
 const target = { command: "cat", args: ["--version", "two words"] };
 
 function fixture(t, extra = {}) {
+  const clock = freezeBudgets(t); // first: its cleanup runs before the directory is removed
   const dir = mkdtempSync(path.join(os.tmpdir(), "modern-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "fake.mjs");
@@ -33,10 +35,13 @@ function fixture(t, extra = {}) {
     existsSync(`${bin}.calls`)
       ? readFileSync(`${bin}.calls`, "utf8").trim().split("\n").map(JSON.parse)
       : [];
+  // Helpers started so far: complete lines only, so a half-written line never counts.
+  const spawned = () =>
+    existsSync(`${bin}.calls`) ? readFileSync(`${bin}.calls`, "utf8").split("\n").length - 1 : 0;
   const web = (options = {}, durationMs = 2500) =>
     runtime.runBombadil({ origin, durationMs, env, options });
   const terminal = () => runtime.runBombadilTerminalTest({ target, durationMs: 2000, env });
-  return { dir, calls, web, terminal, env };
+  return { dir, calls, spawned, web, terminal, env, clock };
 }
 
 for (const version of [
@@ -221,9 +226,21 @@ for (const mode of [
   });
 }
 
+// AK11249: host load delayed '--version' past its 3000 ms budget and a no_evidence run was
+// reported as a fault. The fake now answers late on purpose; no budget reads the wall clock here.
+test("a probe slower than its budget still yields the action's verdict", async (t) => {
+  const { web, calls } = fixture(t, { FAKE_CASE: "gap", FAKE_LAG: "--version:3500" });
+  const result = await web();
+  assert.equal(result.outcome.basis, "no_evidence");
+  assert.equal(calls().filter(([command]) => command === "browser").length, 1);
+});
+
 test("outer watchdog terminates a stuck action without replay", async (t) => {
-  const { web, calls } = fixture(t, { FAKE_CASE: "stall" });
-  const result = await web({}, 1000);
+  const { web, calls, spawned, clock } = fixture(t, { FAKE_CASE: "stall" });
+  const run = web({}, 1000);
+  await clock.until(() => spawned() === 2, run); // the action logged its argv and now stalls
+  await clock.expire(run, 6000); // durationMs + 5000 ms of startup and trace flush
+  const result = await run;
   assert.equal(result.timedOut, true);
   assert.equal(result.outcome.class, "timeout");
   assert.equal(calls().length, 2);
@@ -240,10 +257,16 @@ test("refuse unsupported targets and out-of-range budgets before mutation", asyn
   assert.ok(calls().every(([command]) => command === "--version"));
 });
 
-for (const stage of ["probe", "decode"])
+for (const [stage, nth, budgetMs] of [
+  ["probe", 1, 3000],
+  ["decode", 3, 5000],
+])
   test(`bounded ${stage} hang is not action evidence`, async (t) => {
-    const { web, calls } = fixture(t, { FAKE_CASE: `${stage}_stall` });
-    const result = await web();
+    const { web, calls, spawned, clock } = fixture(t, { FAKE_CASE: `${stage}_stall` });
+    const run = web();
+    await clock.until(() => spawned() === nth, run);
+    await clock.expire(run, budgetMs);
+    const result = await run;
     if (stage === "probe") {
       assert.equal(result.spawnFailed, true);
       assert.match(result.stderr, /timed out/);

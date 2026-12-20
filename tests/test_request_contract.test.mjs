@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { createFakeSurf, readyPages } from "./helpers/fake-surf.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const {
@@ -191,6 +192,7 @@ test("CLI and API agree on effective overrides and a changed suite's origin refu
 });
 
 test("one mutating snapshot binds target, origins, run identity and receipt store even during a swap", async (t) => {
+  freezeBudgets(t); // the fake helper's budgets expire only if this test advances the clock (AK11249)
   const f = fixture(t);
   const original = suite("bombadil");
   const changed = {
@@ -322,6 +324,7 @@ test("an in-memory suite also refuses a run whose policy belongs to another conf
 });
 
 test("a passing doctor is neither permission for another target nor a version check for test", async (t) => {
+  freezeBudgets(t); // the fake helper's budgets expire only if this test advances the clock (AK11249)
   const f = fixture(t);
   setEnv(t, "TEST_CAPABILITIES_CDP_ENDPOINT", "off");
   setEnv(t, "TEST_CAPABILITIES_SURF_BIN", path.join(f.dir, "absent"));

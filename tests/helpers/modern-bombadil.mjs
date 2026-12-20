@@ -14,12 +14,20 @@ const args = process.argv.slice(2);
 const log = `${process.argv[1]}.calls`;
 appendFileSync(log, `${JSON.stringify(args)}\n`);
 const mode = process.env.FAKE_CASE;
+// A helper that answers later than a budget, e.g. FAKE_LAG="--version:3500". Only a test whose
+// budget clock is frozen (tests/helpers/frozen-budgets.mjs) survives it.
+const [lagFor, lagMs] = (process.env.FAKE_LAG ?? "").split(":");
+if (lagFor && args[0] === lagFor)
+  await new Promise((resolve) => setTimeout(resolve, Number(lagMs)));
+// A stalled helper never ends on its own within a test: longer than the runner's per-test bound
+// of 300 s (scripts/with-test-tmpdir.mjs), finite so an orphan still goes away.
+const STALL_MS = 600_000;
 const checkbox = args.at(-1)?.endsWith("/bombadil-rich/checkbox.ts");
 if (
   (mode === "probe_stall" && args[0] === "--version") ||
   (mode === "decode_stall" && args[0] === "trace")
 )
-  await new Promise((resolve) => setTimeout(resolve, 30000));
+  await new Promise((resolve) => setTimeout(resolve, STALL_MS));
 
 if (args[0] === "--version") {
   console.log(process.env.FAKE_VERSION ?? "bombadil 0.8.1");
@@ -128,7 +136,7 @@ if (args[0] === "--version") {
   const output = args.indexOf("--output-path");
   if (mode !== "silent") console.error("starting test; property violation! private-value");
   if (mode === "default_spec") console.error("Using default specification");
-  if (mode === "stall") await new Promise((resolve) => setTimeout(resolve, 30000));
+  if (mode === "stall") await new Promise((resolve) => setTimeout(resolve, STALL_MS));
   if (output >= 0 && !["banner", "silent"].includes(mode)) {
     const file = args[output + 1];
     const timestamp = mode === "stale" ? 1 : Date.now() * 1000;
