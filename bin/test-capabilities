@@ -492,9 +492,27 @@ command("replacement-validation").action(async (action, options) => {
     if (shouldPrintJson) {
       console.log(JSON.stringify(output, null, 2));
     } else {
-      spinner?.succeed(`Replacement validation ${output.result.status}.`);
+      const headline = `Replacement validation ${output.result.status}.`;
+      if (output.result.status === "planned") {
+        spinner?.succeed(headline);
+      } else {
+        spinner?.fail(headline);
+      }
+      // Request text reaches these lines: show control characters escaped, so a request can neither
+      // forge a line nor send escape sequences to the terminal. The JSON result keeps them as given.
+      const visible = (text) =>
+        String(text).replace(
+          /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
+          (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+        );
       for (const selected of output.result.selectedCommands) {
-        console.log(`${chalk.green("plan")} ${selected.command}`);
+        console.log(`${chalk.green("plan")} ${visible(selected.command)}`);
+      }
+      // A reader without --json sees why a request is unsupported and every warning (AK11250).
+      const levelColor = { error: chalk.red, warning: chalk.yellow, info: chalk.dim };
+      for (const diagnostic of output.result.diagnostics) {
+        const level = (levelColor[diagnostic.level] ?? chalk.dim)(visible(diagnostic.level));
+        console.log(`${level} ${visible(diagnostic.code)}: ${visible(diagnostic.message)}`);
       }
       if (options.out) {
         console.log(chalk.dim(`Result artifact: ${options.out}`));

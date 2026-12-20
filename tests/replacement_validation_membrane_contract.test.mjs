@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -275,6 +275,98 @@ test("replacement-validation CLI writes unsupported results and exits non-zero f
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+function planInPlainText(request) {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "test-capabilities-replacement-text-"));
+  const requestPath = path.join(tempDir, "request.json");
+  const resultPath = path.join(tempDir, "result.json");
+  try {
+    writeFileSync(requestPath, `${JSON.stringify(request, null, 2)}\n`, "utf8");
+    const run = spawnSync(
+      process.execPath,
+      [binPath, "replacement-validation", "plan", "--request", requestPath, "--out", resultPath],
+      { encoding: "utf8", env: runtimeEnv({ PATH: path.dirname(process.execPath) }) },
+    );
+    // read defensively: a run that wrote no result must fail on its status, with its output shown
+    const written = existsSync(resultPath)
+      ? JSON.parse(readFileSync(resultPath, "utf8"))
+      : undefined;
+    return { run, written };
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function diagnosticLines(diagnostics) {
+  return diagnostics.map((entry) => `${entry.level} ${entry.code}: ${entry.message}`);
+}
+
+test("AK11250: Given a dep-surgeon request without proof codes, When the CLI plans in plain text, Then every diagnostic is printed, the proofCodesAbsent warning included", () => {
+  const request = validRequest();
+  delete request.impactScope.requiredProofCodes;
+  const { run, written } = planInPlainText(request);
+
+  assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+  assert.equal(written.status, "planned");
+  const lines = run.stdout.split("\n");
+  const expected = diagnosticLines(written.diagnostics);
+  assert.ok(
+    expected.some((line) => line.startsWith("warning replacementValidation.proofCodesAbsent: ")),
+  );
+  for (const line of expected) assert.ok(lines.includes(line), `missing line: ${line}`);
+  assert.ok(lines.includes("plan node --test tests/dependency_intelligence_chalk_proof.test.mjs"));
+  assert.match(run.stderr, /✔ Replacement validation planned\./);
+  for (const line of expected) assert.ok(!run.stderr.includes(line), `on stderr: ${line}`);
+});
+
+test("AK11250: Given an unsupported request, When the CLI plans in plain text, Then each error reason is printed, the run is not reported as a success and the exit code is 1", () => {
+  const request = validRequest();
+  delete request.candidateChangeRef;
+  delete request.impactScope.validationCommands;
+  const { run, written } = planInPlainText(request);
+
+  assert.equal(run.status, 1, `${run.stdout}\n${run.stderr}`);
+  assert.equal(written.status, "unsupported");
+  const lines = run.stdout.split("\n");
+  const expected = diagnosticLines(written.diagnostics);
+  assert.ok(expected.filter((line) => line.startsWith("error ")).length >= 2);
+  for (const line of expected) assert.ok(lines.includes(line), `missing line: ${line}`);
+  assert.match(run.stderr, /✖ Replacement validation unsupported\./);
+  assert.doesNotMatch(run.stderr, /✔/);
+  for (const line of expected) assert.ok(!run.stderr.includes(line), `on stderr: ${line}`);
+});
+
+test("AK11250: Given request text with an escape sequence and a line break, When the CLI prints in plain text, Then control characters are shown escaped and no forged line appears", () => {
+  const request = validRequest();
+  request["bad\u001b[31mkey\nerror fake.code: forged"] = true;
+  request.impactScope.validationCommands = [
+    "node --test a.test.mjs\nerror fake.code: forged command",
+  ];
+  const unsupported = planInPlainText(request);
+  assert.equal(unsupported.run.status, 1, `${unsupported.run.stdout}\n${unsupported.run.stderr}`);
+  delete request["bad\u001b[31mkey\nerror fake.code: forged"];
+  const planned = planInPlainText(request);
+  assert.equal(planned.run.status, 0, `${planned.run.stdout}\n${planned.run.stderr}`);
+
+  for (const { run } of [unsupported, planned]) {
+    assert.equal(run.stdout.includes("\u001b"), false, JSON.stringify(run.stdout));
+    assert.equal(
+      run.stdout.split("\n").some((line) => line.startsWith("error fake.code")),
+      false,
+      run.stdout,
+    );
+  }
+  assert.match(unsupported.run.stdout, /bad\\u001b\[31mkey\\u000aerror fake\.code: forged/);
+  assert.match(
+    planned.run.stdout,
+    /^plan node --test a\.test\.mjs\\u000aerror fake\.code: forged command$/m,
+  );
+  // the JSON result keeps the request text as it was
+  assert.equal(
+    planned.written.selectedCommands[0].command,
+    request.impactScope.validationCommands[0],
+  );
 });
 
 test("replacement validation membrane fails closed without explicit impact scope commands", () => {
