@@ -19,6 +19,12 @@ import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
  * separate from dispatching a script. An isolated world is NOT a read-only declaration.
  * These are executable Given/When/Then scenarios in the native contract-test runner;
  * fake CDP handler effects are witnessed before the gated reply, not live-browser proof.
+ *
+ * No scenario carries its own { timeout }: node:test ends a test at its deadline without
+ * settling the body, the next scenario then starts under it, and the shared send tracer and
+ * endpoint variable are restored under the running scenario (AK11249: one slow scenario under
+ * load failed two). Liveness rests on the product's command budgets and the runner's bound
+ * (scripts/with-test-tmpdir.mjs).
  */
 const { openCdpActions } = await importRuntimeModule("core/cdp-actions.js");
 const { CdpConnection } = await importRuntimeModule("core/a11y-cdp.js");
@@ -97,123 +103,102 @@ async function givenActions(t) {
 
 for (const world of ["page", "isolated"]) {
   for (const effect of [undefined, "mutating"]) {
-    test(
-      `Scenario: Given ${effect ?? "undeclared"} ${world} script; When handled then context lost; Then no replay`,
-      { timeout: 10000 },
-      async (t) => {
-        // Given an available replacement context does not prove that the first script did nothing.
-        const { cdp, actions, handled } = await givenActions(t);
-        const gate = cdp.gateReplyAfterHandled(
-          ({ method, params }) => method === "Runtime.evaluate" && params.expression === SCRIPT,
-          { error: CONTEXT_LOST },
-        );
-        const pending = outcomeOf(actions.evaluate(SCRIPT, { world }, effect));
-        // When the handler really ran, and only its answer is replaced (socket stays live).
-        await gate.handled;
-        assert.equal(handled(), 1);
-        gate.release();
-        const { error } = await pending;
-        // Then execution-world choice cannot silently confer body-retry permission.
-        assert.equal(error?.message, CONTEXT_LOST);
-        assert.equal(requestCount(cdp), 1);
-        assert.equal(handled(), 1);
-      },
-    );
+    test(`Scenario: Given ${effect ?? "undeclared"} ${world} script; When handled then context lost; Then no replay`, async (t) => {
+      // Given an available replacement context does not prove that the first script did nothing.
+      const { cdp, actions, handled } = await givenActions(t);
+      const gate = cdp.gateReplyAfterHandled(
+        ({ method, params }) => method === "Runtime.evaluate" && params.expression === SCRIPT,
+        { error: CONTEXT_LOST },
+      );
+      const pending = outcomeOf(actions.evaluate(SCRIPT, { world }, effect));
+      // When the handler really ran, and only its answer is replaced (socket stays live).
+      await gate.handled;
+      assert.equal(handled(), 1);
+      gate.release();
+      const { error } = await pending;
+      // Then execution-world choice cannot silently confer body-retry permission.
+      assert.equal(error?.message, CONTEXT_LOST);
+      assert.equal(requestCount(cdp), 1);
+      assert.equal(handled(), 1);
+    });
   }
 }
 
 for (const world of ["page", "isolated"]) {
-  test(
-    `Scenario: Given declared ${world} read; When one recognized context is lost; Then recover once`,
-    { timeout: 10000 },
-    async (t) => {
-      const { cdp, actions, handled } = await givenActions(t);
-      const gate = cdp.gateReplyAfterHandled(
-        ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
-        { error: "Cannot find context with specified id" },
-      );
-      const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world }, "read_only"));
-      await gate.handled;
-      gate.release();
-      const result = await pending;
-      assert.equal(result.error, undefined);
-      assert.equal(handled(), 2, "counts read observations in this declared-read scenario");
-      const contexts = cdp.rpc
-        .filter(
-          ({ method, params }) =>
-            method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
-        )
-        .map(({ params }) => params.contextId);
-      assert.equal(contexts.length, 2);
-      assert.notEqual(contexts[0], contexts[1], "fresh context, not blind same-context retry");
-    },
-  );
-}
-
-test(
-  "Scenario: Given a declared read; When both context replies fail; Then stop after one recovery",
-  { timeout: 10000 },
-  async (t) => {
+  test(`Scenario: Given declared ${world} read; When one recognized context is lost; Then recover once`, async (t) => {
     const { cdp, actions, handled } = await givenActions(t);
-    const matches = ({ method, params }) =>
-      method === "Runtime.evaluate" && params.expression === READ_SCRIPT;
-    const first = cdp.gateReplyAfterHandled(matches, { error: CONTEXT_LOST });
-    const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world: "page" }, "read_only"));
-    const firstRequest = await first.handled;
-    // The fake's send gate also sees a released reply; exclude the first request explicitly.
-    const second = cdp.gateReplyAfterHandled(
-      (message) => message.id !== firstRequest.id && matches(message),
-      { error: CONTEXT_LOST },
-    );
-    first.release();
-    await second.handled;
-    second.release();
-    assert.equal((await pending).error?.message, CONTEXT_LOST);
-    assert.equal(handled(), 2);
-    assert.equal(requestCount(cdp, READ_SCRIPT), 2);
-  },
-);
-
-test(
-  "Scenario: Given a declared read; When permission error mentions context; Then never retry it",
-  { timeout: 10000 },
-  async (t) => {
-    const { cdp, actions, handled } = await givenActions(t);
-    const message = "Permission denied in context: fixture policy";
     const gate = cdp.gateReplyAfterHandled(
       ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
-      { error: message },
+      { error: "Cannot find context with specified id" },
     );
-    const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world: "page" }, "read_only"));
+    const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world }, "read_only"));
     await gate.handled;
     gate.release();
-    assert.equal((await pending).error?.message, message);
-    assert.equal(handled(), 1);
-    assert.equal(requestCount(cdp, READ_SCRIPT), 1);
-  },
-);
+    const result = await pending;
+    assert.equal(result.error, undefined);
+    assert.equal(handled(), 2, "counts read observations in this declared-read scenario");
+    const contexts = cdp.rpc
+      .filter(
+        ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
+      )
+      .map(({ params }) => params.contextId);
+    assert.equal(contexts.length, 2);
+    assert.notEqual(contexts[0], contexts[1], "fresh context, not blind same-context retry");
+  });
+}
+
+test("Scenario: Given a declared read; When both context replies fail; Then stop after one recovery", async (t) => {
+  const { cdp, actions, handled } = await givenActions(t);
+  const matches = ({ method, params }) =>
+    method === "Runtime.evaluate" && params.expression === READ_SCRIPT;
+  const first = cdp.gateReplyAfterHandled(matches, { error: CONTEXT_LOST });
+  const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world: "page" }, "read_only"));
+  const firstRequest = await first.handled;
+  // The fake's send gate also sees a released reply; exclude the first request explicitly.
+  const second = cdp.gateReplyAfterHandled(
+    (message) => message.id !== firstRequest.id && matches(message),
+    { error: CONTEXT_LOST },
+  );
+  first.release();
+  await second.handled;
+  second.release();
+  assert.equal((await pending).error?.message, CONTEXT_LOST);
+  assert.equal(handled(), 2);
+  assert.equal(requestCount(cdp, READ_SCRIPT), 2);
+});
+
+test("Scenario: Given a declared read; When permission error mentions context; Then never retry it", async (t) => {
+  const { cdp, actions, handled } = await givenActions(t);
+  const message = "Permission denied in context: fixture policy";
+  const gate = cdp.gateReplyAfterHandled(
+    ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
+    { error: message },
+  );
+  const pending = outcomeOf(actions.evaluate(READ_SCRIPT, { world: "page" }, "read_only"));
+  await gate.handled;
+  gate.release();
+  assert.equal((await pending).error?.message, message);
+  assert.equal(handled(), 1);
+  assert.equal(requestCount(cdp, READ_SCRIPT), 1);
+});
 
 for (const world of ["page", "isolated"]) {
-  test(
-    `Scenario: Given a ${world} mutation not yet dispatched; When acquisition loses context; Then recover before one script`,
-    { timeout: 10000 },
-    async (t) => {
-      const { cdp, actions, handled } = await givenActions(t);
-      const method = world === "page" ? "Runtime.enable" : "Page.createIsolatedWorld";
-      const gate = cdp.gateReplyAfterHandled(({ method: sent }) => sent === method, {
-        error: CONTEXT_LOST,
-      });
-      const pending = outcomeOf(actions.evaluate(SCRIPT, { world }, "mutating"));
-      await gate.handled;
-      assert.equal(handled(), 0, "no arbitrary body was sent during failed acquisition");
-      gate.release();
-      const result = await pending;
-      assert.equal(result.error, undefined);
-      assert.equal(requestCount(cdp), 1);
-      assert.equal(handled(), 1);
-      assert.equal(cdp.rpc.filter(({ method: sent }) => sent === method).length, 2);
-    },
-  );
+  test(`Scenario: Given a ${world} mutation not yet dispatched; When acquisition loses context; Then recover before one script`, async (t) => {
+    const { cdp, actions, handled } = await givenActions(t);
+    const method = world === "page" ? "Runtime.enable" : "Page.createIsolatedWorld";
+    const gate = cdp.gateReplyAfterHandled(({ method: sent }) => sent === method, {
+      error: CONTEXT_LOST,
+    });
+    const pending = outcomeOf(actions.evaluate(SCRIPT, { world }, "mutating"));
+    await gate.handled;
+    assert.equal(handled(), 0, "no arbitrary body was sent during failed acquisition");
+    gate.release();
+    const result = await pending;
+    assert.equal(result.error, undefined);
+    assert.equal(requestCount(cdp), 1);
+    assert.equal(handled(), 1);
+    assert.equal(cdp.rpc.filter(({ method: sent }) => sent === method).length, 2);
+  });
 }
 
 test("Scenario: Given a script exception saying context; When JS reports exceptionDetails; Then retain ordinary exception without replay", async (t) => {
@@ -291,66 +276,64 @@ const scriptStep = (declare = MUTATE) => ({
 });
 
 for (const replacement of ["available", "missing"]) {
-  test(
-    `Scenario: Given owned mutating step and ${replacement} replacement; When handled before context error; Then unknown receipt locks replay`,
-    { timeout: 10000 },
-    async () => {
-      await givenSession(
-        async ({ session, context, makeSession, cdp, tree, handled, surf, dir }) => {
-          const gate = cdp.gateReplyAfterHandled(
-            ({ method, params }) => method === "Runtime.evaluate" && params.expression === SCRIPT,
-            { error: CONTEXT_LOST },
-          );
-          const pending = outcomeOf(session.step(scriptStep()));
-          await gate.handled;
-          assert.equal(handled(), 1, "simulated target effect preceded answer loss");
-          assert.equal(
-            context.ledger.receipts()[0].outcome,
-            "attempting",
-            "write-ahead receipt already exists",
-          );
-          if (replacement === "missing") tree.noPageWorld = true;
-          gate.release();
-          const { error } = await pending;
-          const [receipt] = context.ledger.receipts();
-          assert.equal(
-            receipt.outcome,
-            "unknown",
-            "possible execution is neither applied nor definitely failed",
-          );
-          assert.equal(error?.code, "mutation_outcome_unknown");
-          // The ledger's public error directs the operator to the receipt; the receipt
-          // must retain the original CDP cause, not a later fresh-acquisition refusal.
-          assert.match(error.message, /Receipt .*records the attempt/i);
-          assert.equal(handled(), 1);
-          assert.equal(requestCount(cdp), 1);
-          assert.equal(receipt.error.code, "mutation_outcome_unknown");
-          assert.match(
-            receipt.error.message,
-            /Execution context was destroyed/,
-            "fresh-acquisition failure cannot mask the original possible execution",
-          );
-          assert.equal(
-            diskReceipts(dir).find((entry) => entry.receipt_id === receipt.receipt_id).outcome,
-            "unknown",
-          );
-          await assert.rejects(session.step(scriptStep()), { code: "mutation_replay_refused" });
-          tree.noPageWorld = false;
-          const fresh = makeSession();
-          assert.notEqual(fresh.context.runId, context.runId);
-          await fresh.session.open();
-          await fresh.session.gate();
-          const before = { requests: cdp.rpc.length, calls: surf.calls().length };
-          await assert.rejects(fresh.session.step(scriptStep()), {
-            code: "mutation_replay_refused",
-          });
-          assert.equal(cdp.rpc.length, before.requests, "cross-run refusal before CDP dispatch");
-          assert.equal(surf.calls().length, before.calls, "no CLI fallback replay");
-          assert.equal(handled(), 1);
-        },
+  test(`Scenario: Given owned mutating step and ${replacement} replacement; When handled before context error; Then unknown receipt locks replay`, async () => {
+    await givenSession(async ({ session, context, makeSession, cdp, tree, handled, surf, dir }) => {
+      const gate = cdp.gateReplyAfterHandled(
+        ({ method, params }) => method === "Runtime.evaluate" && params.expression === SCRIPT,
+        { error: CONTEXT_LOST },
       );
-    },
-  );
+      const pending = outcomeOf(session.step(scriptStep()));
+      // wait for the fact, and fail at once if the step settles without it
+      await Promise.race([
+        gate.handled,
+        pending.then(() => assert.fail("step settled before the provider handled the script")),
+      ]);
+      assert.equal(handled(), 1, "simulated target effect preceded answer loss");
+      assert.equal(
+        context.ledger.receipts()[0].outcome,
+        "attempting",
+        "write-ahead receipt already exists",
+      );
+      if (replacement === "missing") tree.noPageWorld = true;
+      gate.release();
+      const { error } = await pending;
+      const [receipt] = context.ledger.receipts();
+      assert.equal(
+        receipt.outcome,
+        "unknown",
+        "possible execution is neither applied nor definitely failed",
+      );
+      assert.equal(error?.code, "mutation_outcome_unknown");
+      // The ledger's public error directs the operator to the receipt; the receipt
+      // must retain the original CDP cause, not a later fresh-acquisition refusal.
+      assert.match(error.message, /Receipt .*records the attempt/i);
+      assert.equal(handled(), 1);
+      assert.equal(requestCount(cdp), 1);
+      assert.equal(receipt.error.code, "mutation_outcome_unknown");
+      assert.match(
+        receipt.error.message,
+        /Execution context was destroyed/,
+        "fresh-acquisition failure cannot mask the original possible execution",
+      );
+      assert.equal(
+        diskReceipts(dir).find((entry) => entry.receipt_id === receipt.receipt_id).outcome,
+        "unknown",
+      );
+      await assert.rejects(session.step(scriptStep()), { code: "mutation_replay_refused" });
+      tree.noPageWorld = false;
+      const fresh = makeSession();
+      assert.notEqual(fresh.context.runId, context.runId);
+      await fresh.session.open();
+      await fresh.session.gate();
+      const before = { requests: cdp.rpc.length, calls: surf.calls().length };
+      await assert.rejects(fresh.session.step(scriptStep()), {
+        code: "mutation_replay_refused",
+      });
+      assert.equal(cdp.rpc.length, before.requests, "cross-run refusal before CDP dispatch");
+      assert.equal(surf.calls().length, before.calls, "no CLI fallback replay");
+      assert.equal(handled(), 1);
+    });
+  });
 }
 
 test("Scenario: Given no page context before a mutation; When acquisition refuses; Then failed receipt and zero script sends", async () => {
@@ -363,62 +346,54 @@ test("Scenario: Given no page context before a mutation; When acquisition refuse
   });
 });
 
-test(
-  "Scenario: Given declared session read; When its context is lost; Then read recovers without a mutation receipt",
-  { timeout: 10000 },
-  async () => {
-    await givenSession(async ({ session, context, cdp, handled }) => {
-      const gate = cdp.gateReplyAfterHandled(
-        ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
-        { error: CONTEXT_LOST },
-      );
-      const pending = outcomeOf(session.step(scriptStep(READ)));
-      await gate.handled;
-      gate.release();
-      assert.equal((await pending).error, undefined);
-      assert.equal(handled(), 2);
-      assert.equal(requestCount(cdp, READ_SCRIPT), 2);
-      assert.deepEqual(context.ledger.receipts(), []);
-    });
-  },
-);
-
-test(
-  "Scenario: Given flow condition read; When context is stale; Then explicit read recovery preserves the observer",
-  { timeout: 10000 },
-  async (t) => {
-    const { cdp, actions, tree } = await givenActions(t);
-    tree.form = { title: "fixture", fields: {}, controls: [] };
+test("Scenario: Given declared session read; When its context is lost; Then read recovers without a mutation receipt", async () => {
+  await givenSession(async ({ session, context, cdp, handled }) => {
     const gate = cdp.gateReplyAfterHandled(
-      ({ method, params }) =>
-        method === "Runtime.evaluate" && params.expression.includes("const condition ="),
+      ({ method, params }) => method === "Runtime.evaluate" && params.expression === READ_SCRIPT,
       { error: CONTEXT_LOST },
     );
-    const pending = outcomeOf(
-      runFlowAct(
-        actions,
-        "flow.observe",
-        {
-          step: "condition",
-          condition: { url_prefix: "https://context.example" },
-          origins: [],
-          submit: "undeclared",
-        },
-        "main",
-      ),
-    );
+    const pending = outcomeOf(session.step(scriptStep(READ)));
     await gate.handled;
     gate.release();
     assert.equal((await pending).error, undefined);
-    assert.equal(
-      cdp.rpc.filter(
-        ({ method, params }) =>
-          method === "Runtime.evaluate" && params.expression.includes("const condition ="),
-      ).length,
-      2,
-    );
-  },
-);
+    assert.equal(handled(), 2);
+    assert.equal(requestCount(cdp, READ_SCRIPT), 2);
+    assert.deepEqual(context.ledger.receipts(), []);
+  });
+});
+
+test("Scenario: Given flow condition read; When context is stale; Then explicit read recovery preserves the observer", async (t) => {
+  const { cdp, actions, tree } = await givenActions(t);
+  tree.form = { title: "fixture", fields: {}, controls: [] };
+  const gate = cdp.gateReplyAfterHandled(
+    ({ method, params }) =>
+      method === "Runtime.evaluate" && params.expression.includes("const condition ="),
+    { error: CONTEXT_LOST },
+  );
+  const pending = outcomeOf(
+    runFlowAct(
+      actions,
+      "flow.observe",
+      {
+        step: "condition",
+        condition: { url_prefix: "https://context.example" },
+        origins: [],
+        submit: "undeclared",
+      },
+      "main",
+    ),
+  );
+  await gate.handled;
+  gate.release();
+  assert.equal((await pending).error, undefined);
+  assert.equal(
+    cdp.rpc.filter(
+      ({ method, params }) =>
+        method === "Runtime.evaluate" && params.expression.includes("const condition ="),
+    ).length,
+    2,
+  );
+});
 
 for (const effect of [undefined, "mutating"]) {
   test(`Scenario: Given ${effect ?? "undeclared"} helper body; When it throws after invocation; Then preserve identity without reacquisition`, async () => {

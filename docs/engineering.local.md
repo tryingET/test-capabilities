@@ -78,6 +78,13 @@ syntax, typecheck, structure, contract and coverage checks remain unchanged.
 
 The test commands run fixtures inside a per-run directory under the caller’s `TMPDIR`.
 For a focused run, use `node scripts/with-test-tmpdir.mjs node --test tests/<file>.test.mjs`.
+The wrapper is also the hang bound of every test run: a `node --test` start gets
+`--test-timeout=300000` unless the caller passes its own, and the whole command is ended (process
+group, exit 124) after `TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS` milliseconds (default 30 minutes).
+Both only turn a hang into a failure; neither decides a product verdict. Do not give a test its own
+`{ timeout }` to bound a wait: node:test ends the test at that deadline without settling its body,
+so teardown behind the body's `finally` never runs and the next test starts under the old one.
+Register teardown with `t.after`/`afterEach` and wait for facts, not durations.
 When checking that an initially empty `TMPDIR` stays empty with npm 12, set
 `NODE_DISABLE_COMPILE_CACHE=1` before launching npm: its own startup cache precedes repo scripts.
 

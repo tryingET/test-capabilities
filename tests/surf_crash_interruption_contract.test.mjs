@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
 import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
 import {
@@ -49,6 +49,13 @@ async function until(predicate) {
   assert.ok(predicate(), "condition became true within the fixture bound");
 }
 
+let teardownCurrent;
+afterEach(async () => {
+  const teardown = teardownCurrent;
+  teardownCurrent = undefined;
+  await teardown?.();
+});
+
 async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
   const surf = createFakeSurf({
     stdio: true,
@@ -58,16 +65,48 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
   const tree = cdpTree(PAGE);
   const pages = { P1: { url: PAGE, tree } };
   const cdp = await startFakeCdp({ pages, ...cdpOptions });
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tc-crash-"));
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-  process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
   const sessions = [];
+  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
   const originalOpen = SurfSession.prototype.open;
-  SurfSession.prototype.open = async function () {
-    if (!sessions.includes(this)) sessions.push(this);
+  let live = true;
+  let dir;
+  const trackedOpen = async function () {
+    // a fixture that was torn down must not adopt (and later close) another test's session
+    if (live && !sessions.includes(this)) sessions.push(this);
     return originalOpen.call(this);
   };
+  let torn;
+  const teardown = () => {
+    torn ??= (async () => {
+      live = false;
+      if (SurfSession.prototype.open === trackedOpen) SurfSession.prototype.open = originalOpen;
+      if (process.env.TEST_CAPABILITIES_CDP_ENDPOINT === cdp.url) {
+        if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
+        else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
+      }
+      let failure;
+      for (const session of sessions) {
+        try {
+          await releaseCdpActions(session);
+          await session.close();
+        } catch (error) {
+          failure ??= { error };
+        }
+      }
+      await cdp.close();
+      surf.cleanup();
+      if (dir) rmSync(dir, { recursive: true, force: true });
+      if (failure) throw failure.error;
+    })();
+    return torn;
+  };
+  // node:test ends a test at its { timeout } without settling the body: teardown may not live
+  // only behind the body's `finally`, or the fake's listening socket outlives the file.
+  teardownCurrent = teardown;
   try {
+    dir = mkdtempSync(path.join(os.tmpdir(), "tc-crash-"));
+    process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+    SurfSession.prototype.open = trackedOpen;
     await withFakeSurfEnv(surf.path, async () => {
       const context = createRunContext({
         operationId: "surf.apply",
@@ -79,7 +118,10 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
         },
         config: { mutation: { allowOrigins: ["https://shop.example"] } },
       });
-      const makeSession = () => new SurfSession({ context, url: PAGE });
+      const makeSession = () => {
+        if (!live) throw new Error("withFakes: this fixture was already torn down");
+        return new SurfSession({ context, url: PAGE });
+      };
       await body({
         surf,
         cdp,
@@ -93,16 +135,7 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
       });
     });
   } finally {
-    for (const session of sessions) {
-      await releaseCdpActions(session);
-      await session.close();
-    }
-    SurfSession.prototype.open = originalOpen;
-    if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-    else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
-    await cdp.close();
-    surf.cleanup();
-    rmSync(dir, { recursive: true, force: true });
+    await teardown();
   }
 }
 

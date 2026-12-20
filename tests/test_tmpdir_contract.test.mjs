@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   existsSync,
@@ -90,3 +90,52 @@ for (const mode of ["success", "failure", "interrupt"]) {
     }
   });
 }
+
+// The wrapper is also the gate's hang bound (AK11249: a gate run sat for 15 hours in one test
+// file). node --test gets a per-test bound unless the caller chose one, and the whole command
+// gets a wall-clock bound, because a leaked handle keeps a test process alive after every test
+// has reported, where no per-test bound applies.
+const wrapper = new URL("../scripts/with-test-tmpdir.mjs", import.meta.url).pathname;
+for (const [given, forwarded] of [
+  [["--test", "a.test.mjs"], "--test --test-timeout=300000 a.test.mjs"],
+  [["--test", "--test-timeout=5", "a.test.mjs"], "--test --test-timeout=5 a.test.mjs"],
+  [["--import", "steps.mjs", "a.feature"], "--import steps.mjs a.feature"],
+]) {
+  test(`wrapper forwards ${given.join(" ")} as ${forwarded}`, () => {
+    const result = spawnSync(process.execPath, [wrapper, "/bin/echo", ...given], {
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), forwarded);
+  });
+}
+
+test("Given a command that never ends, When the wall-clock bound passes, Then the wrapper ends its process group, reports the hang and exits 124", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "tc-wall-"));
+  try {
+    // the command and a grandchild both idle forever; the grandchild would survive a plain kill
+    const idle = "setInterval(() => {}, 1000)";
+    const tree = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(idle)}], { stdio: "inherit" }); ${idle}`;
+    const result = spawnSync(process.execPath, [wrapper, process.execPath, "-e", tree], {
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: root, TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS: "300" },
+    });
+    assert.equal(result.status, 124, result.stderr);
+    assert.match(result.stderr, /with-test-tmpdir: no exit after 300 ms; ending the process group/);
+    assert.deepEqual(readdirSync(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Given an unusable wall-clock bound, When the wrapper starts, Then it refuses before running the command", () => {
+  for (const value of ["0", "-5", "soon", "1.5"]) {
+    const result = spawnSync(process.execPath, [wrapper, "/bin/echo", "ran"], {
+      encoding: "utf8",
+      env: { ...process.env, TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS: value },
+    });
+    assert.notEqual(result.status, 0, value);
+    assert.equal(result.stdout, "", value);
+    assert.match(result.stderr, /TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS/, value);
+  }
+});
