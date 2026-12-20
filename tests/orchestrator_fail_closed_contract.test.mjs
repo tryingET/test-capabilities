@@ -33,6 +33,11 @@ function withFakeBombadil(script) {
       mode: 0o755,
     },
   );
+  // One receipt store per fake: these steps share one idempotency key (same operation, step id,
+  // subject and intent), so an in-doubt receipt left by one test made the ledger refuse the next
+  // ones before any spawn, and one failure showed up as three (AK11249).
+  const previousReceipts = process.env.TEST_CAPABILITIES_RECEIPTS_DIR;
+  process.env.TEST_CAPABILITIES_RECEIPTS_DIR = path.join(dir, "receipts");
 
   return {
     path: bombadilPath,
@@ -42,6 +47,8 @@ function withFakeBombadil(script) {
       return readdirSync(dir).filter((entry) => entry.startsWith("trace-"));
     },
     cleanup() {
+      if (previousReceipts === undefined) delete process.env.TEST_CAPABILITIES_RECEIPTS_DIR;
+      else process.env.TEST_CAPABILITIES_RECEIPTS_DIR = previousReceipts;
       rmSync(dir, { recursive: true, force: true });
     },
   };
@@ -178,7 +185,6 @@ test(
           terminal: {
             enabled: true,
             type: "terminal-fuzzer",
-            duration: "50ms",
             terminal: {
               args: ["--version"],
             },
@@ -232,7 +238,6 @@ test(
           terminal: {
             enabled: true,
             type: "terminal-fuzzer",
-            duration: "50ms",
             terminal: {
               command: process.execPath,
               args: ["--version"],
@@ -284,7 +289,6 @@ test(
           terminal: {
             enabled: true,
             type: "terminal-fuzzer",
-            duration: "50ms",
             terminal: {
               command: process.execPath,
             },

@@ -210,9 +210,10 @@ test("clicks land in a cross-origin frame, a frame inside it, and a same-process
 });
 
 test("an action waits for an element that appears late, and for one that stops moving", async (t) => {
-  // absent for the first 200 ms of the page's life: the click looks again until it is there
-  const late = await open(t);
+  // absent for the first 200 ms of the page's life: the click looks again until it is there. The
+  // stopwatch starts before the page's clock can, so a slow `open` cannot shorten the wait (AK11249)
   const started = Date.now();
+  const late = await open(t);
   await late.actions.click({ selector: "#late" });
   assert.ok(Date.now() - started >= 150, `it waited for the element (${Date.now() - started} ms)`);
   assert.deepEqual(

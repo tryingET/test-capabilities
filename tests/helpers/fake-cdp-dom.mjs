@@ -104,8 +104,11 @@ export function createFakeDom(page, initialEmit) {
   const localBox = ({ tree, element }) => {
     if (!element.box || element.hidden) return null;
     const [ox, oy] = localOffset(tree);
-    const drift =
-      element.movingUntilMs !== undefined && now() < element.movingUntilMs ? 1 + (now() % 7) : 0;
+    // strictly monotonic in the clock (0.01 px per ms, at rest at `movingUntilMs`): two samples taken
+    // at different milliseconds never agree while it moves, whatever the gap between them. A
+    // periodic drift did agree whenever a late timer made the gap a multiple of its period (AK11249).
+    const remaining = element.movingUntilMs === undefined ? 0 : element.movingUntilMs - now();
+    const drift = remaining > 0 ? remaining / 100 : 0;
     const [x, y, w, h] = element.box;
     return [ox + x + drift, oy + y, w, h];
   };
