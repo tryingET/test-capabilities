@@ -6,7 +6,7 @@ import { runtimeEnv } from "./helpers/runtime-dist.mjs";
 const scriptPath = new URL("../scripts/root-cause-corpus.mjs", import.meta.url).pathname;
 const repoRoot = new URL("..", import.meta.url).pathname;
 
-test("root-cause corpus dogfoods calibrated diagnosis invariants", { timeout: 20000 }, () => {
+test("root-cause corpus dogfoods calibrated diagnosis invariants", () => {
   const result = spawnSync("node", [scriptPath], {
     encoding: "utf8",
     cwd: repoRoot,
@@ -317,7 +317,7 @@ test("root-cause corpus dogfoods calibrated diagnosis invariants", { timeout: 20
   );
 });
 
-test("root-cause corpus emits machine-readable dogfood results", { timeout: 20000 }, () => {
+test("root-cause corpus emits machine-readable dogfood results", () => {
   const result = spawnSync("node", [scriptPath, "--json"], {
     encoding: "utf8",
     cwd: repoRoot,

@@ -5,7 +5,8 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
-import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { createFakeSurf } from "./helpers/fake-surf.mjs";
+import { ownFixture } from "./helpers/fixture-teardown.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 /**
@@ -150,25 +151,28 @@ async function withFakes(
       })
     : undefined;
   const dir = mkdtempSync(path.join(os.tmpdir(), "tc-apply-cdp-"));
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-  if (cdp) process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+  // Registered with no await since the last resource: a test ended at a bound still releases all.
+  const teardown = ownFixture({
+    surfBin: surf.path,
+    // as before: without a fake endpoint, the inherited one or none at all
+    cdpEndpoint: cdp?.url ?? process.env.TEST_CAPABILITIES_CDP_ENDPOINT ?? "http://127.0.0.1:9",
+    release: [
+      () => surf.cleanup(),
+      () => cdp?.close(),
+      () => rmSync(dir, { recursive: true, force: true }),
+    ],
+  });
   try {
-    await withFakeSurfEnv(surf.path, async () => {
-      await body({
-        surf,
-        cdp,
-        tree,
-        dir,
-        out: path.join(dir, "plan.json"),
-        config: writeConfig(dir),
-      });
+    await body({
+      surf,
+      cdp,
+      tree,
+      dir,
+      out: path.join(dir, "plan.json"),
+      config: writeConfig(dir),
     });
   } finally {
-    if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-    else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
-    surf.cleanup();
-    await cdp?.close();
-    rmSync(dir, { recursive: true, force: true });
+    await teardown();
   }
 }
 
@@ -575,129 +579,118 @@ test("a bind that held its connection hands a later hold no baseline: its first 
   await releaseCdpActions(session);
 });
 
-test(
-  "the plan waits for client close completion before surf closes the tab (AK #6221)",
-  { timeout: 5000 },
-  async (t) => {
-    // Observe the client's result and tab-close invocation in this process, not server TCP timing.
-    const closeAndWait = CdpConnection.prototype.closeAndWait;
-    let clientCompleted = false;
-    let tabAttempted = false;
-    let completion;
-    if (closeAndWait)
-      t.mock.method(CdpConnection.prototype, "closeAndWait", function (...args) {
-        completion = closeAndWait.apply(this, args).then(() => {
-          clientCompleted = true;
-        });
-        return completion;
+test("the plan waits for client close completion before surf closes the tab (AK #6221)", async (t) => {
+  // Observe the client's result and tab-close invocation in this process, not server TCP timing.
+  const closeAndWait = CdpConnection.prototype.closeAndWait;
+  let clientCompleted = false;
+  let tabAttempted = false;
+  let completion;
+  if (closeAndWait)
+    t.mock.method(CdpConnection.prototype, "closeAndWait", function (...args) {
+      completion = closeAndWait.apply(this, args).then(() => {
+        clientCompleted = true;
       });
-    const closeTab = SurfSession.prototype.close;
-    t.mock.method(SurfSession.prototype, "close", async function () {
-      const completedBeforeTab = clientCompleted;
-      tabAttempted = true;
-      await closeTab.call(this);
-      assert.equal(completedBeforeTab, true, "client completion precedes the tab-close invocation");
+      return completion;
     });
-    try {
-      await withFakes(
-        async ({ surf, cdp, out, config }) => {
-          let finished = false;
-          const planned = plan({ url: FORM, field: FIELDS, out, config });
-          planned.then(
-            () => {
-              finished = true;
-            },
-            () => {
-              finished = true;
-            },
-          );
-          await Promise.race([
-            cdp.closeResponse.received,
-            planned.then(() => {
-              throw new Error("the plan ended without a close frame");
-            }),
-          ]);
-          assert.equal(finished, false);
-          assert.equal(tabAttempted, false);
-          assert.ok(
-            !surf.stdioCalls().some((call) => call[0] === "tab.close"),
-            "the tab stays owned until the peer replies",
-          );
-          cdp.closeResponse.release();
-          const envelope = await planned;
-          assert.equal(envelope.result.channel, "cdp");
-          assert.ok(surf.stdioCalls().some((call) => call[0] === "tab.close"));
-          assert.equal(clientCompleted, true);
-        },
-        { stdio: true, holdCloseReply: true },
-      );
-    } finally {
-      // Even a failed mutation witness leaves no outstanding mock completion.
-      await completion?.catch(() => undefined);
-    }
-  },
-);
+  const closeTab = SurfSession.prototype.close;
+  t.mock.method(SurfSession.prototype, "close", async function () {
+    const completedBeforeTab = clientCompleted;
+    tabAttempted = true;
+    await closeTab.call(this);
+    assert.equal(completedBeforeTab, true, "client completion precedes the tab-close invocation");
+  });
+  try {
+    await withFakes(
+      async ({ surf, cdp, out, config }) => {
+        let finished = false;
+        const planned = plan({ url: FORM, field: FIELDS, out, config });
+        planned.then(
+          () => {
+            finished = true;
+          },
+          () => {
+            finished = true;
+          },
+        );
+        await Promise.race([
+          cdp.closeResponse.received,
+          planned.then(() => {
+            throw new Error("the plan ended without a close frame");
+          }),
+        ]);
+        assert.equal(finished, false);
+        assert.equal(tabAttempted, false);
+        assert.ok(
+          !surf.stdioCalls().some((call) => call[0] === "tab.close"),
+          "the tab stays owned until the peer replies",
+        );
+        cdp.closeResponse.release();
+        const envelope = await planned;
+        assert.equal(envelope.result.channel, "cdp");
+        assert.ok(surf.stdioCalls().some((call) => call[0] === "tab.close"));
+        assert.equal(clientCompleted, true);
+      },
+      { stdio: true, holdCloseReply: true },
+    );
+  } finally {
+    // Even a failed mutation witness leaves no outstanding mock completion.
+    await completion?.catch(() => undefined);
+  }
+});
 
 for (const operation of ["plan", "flow"]) {
   for (const primaryFailure of [false, true]) {
-    test(
-      `${operation}: withheld close reply still cleans owned tab${primaryFailure ? " and preserves primary refusal over both cleanup failures" : " and reports timeout"}`,
-      { timeout: 5000 },
-      async (t) => {
-        const closeAndWait = CdpConnection.prototype.closeAndWait;
-        t.mock.method(CdpConnection.prototype, "closeAndWait", function () {
-          return closeAndWait.call(this, 80); // only the fixture's socket deadline is shortened
-        });
-        let tabAttempted = false;
-        const closeTab = SurfSession.prototype.close;
-        t.mock.method(SurfSession.prototype, "close", async function () {
-          tabAttempted = true;
-          await closeTab.call(this);
-          if (primaryFailure) throw new Error("secondary tab cleanup failure");
-        });
-        await withFakes(
-          async ({ surf, cdp, tree, dir, out, config }) => {
-            let running;
-            if (operation === "plan") {
-              if (primaryFailure) tree.form.fields["#card"].label = "Something else";
-              running = plan({ url: FORM, field: FIELDS, out, config });
-            } else {
-              if (primaryFailure) tree.elements["#pay"].gated = true;
-              const file = path.join(dir, "flow.json");
-              writeFileSync(
-                file,
-                JSON.stringify({
-                  schema_version: 1,
-                  url: FORM,
-                  steps: primaryFailure
-                    ? [{ action: "click", target: "#pay" }]
-                    : [{ action: "assert", that: { url_prefix: FORM } }],
-                }),
-              );
-              running = executeCliOperation({ command: "surf", action: "flow" }, { file, config });
-            }
-            // Observe rejection immediately, before waiting for the frame witness.
-            const rejected = assert.rejects(
-              running,
-              primaryFailure
-                ? { code: operation === "plan" ? "plan_field_not_found" : "flow_submit_undeclared" }
-                : /DevTools socket did not close within 80 ms/,
+    test(`${operation}: withheld close reply still cleans owned tab${primaryFailure ? " and preserves primary refusal over both cleanup failures" : " and reports timeout"}`, async (t) => {
+      const closeAndWait = CdpConnection.prototype.closeAndWait;
+      t.mock.method(CdpConnection.prototype, "closeAndWait", function () {
+        return closeAndWait.call(this, 80); // only the fixture's socket deadline is shortened
+      });
+      let tabAttempted = false;
+      const closeTab = SurfSession.prototype.close;
+      t.mock.method(SurfSession.prototype, "close", async function () {
+        tabAttempted = true;
+        await closeTab.call(this);
+        if (primaryFailure) throw new Error("secondary tab cleanup failure");
+      });
+      await withFakes(
+        async ({ surf, cdp, tree, dir, out, config }) => {
+          let running;
+          if (operation === "plan") {
+            if (primaryFailure) tree.form.fields["#card"].label = "Something else";
+            running = plan({ url: FORM, field: FIELDS, out, config });
+          } else {
+            if (primaryFailure) tree.elements["#pay"].gated = true;
+            const file = path.join(dir, "flow.json");
+            writeFileSync(
+              file,
+              JSON.stringify({
+                schema_version: 1,
+                url: FORM,
+                steps: primaryFailure
+                  ? [{ action: "click", target: "#pay" }]
+                  : [{ action: "assert", that: { url_prefix: FORM } }],
+              }),
             );
-            await cdp.closeResponse.received;
-            const frameAt = performance.now();
-            await rejected;
-            assert.ok(
-              performance.now() - frameAt < 1500,
-              "bounded socket wait reaches tab cleanup",
-            );
-            assert.equal(tabAttempted, true);
-            assert.ok(surf.stdioCalls().some((call) => call[0] === "tab.close"));
-            assert.equal(cdp.closeResponse.replies, 0);
-            assert.equal(cdp.openSockets(), 1, "native timeout is not forced peer teardown");
-          },
-          { stdio: true, holdCloseReply: true },
-        );
-      },
-    );
+            running = executeCliOperation({ command: "surf", action: "flow" }, { file, config });
+          }
+          // Observe rejection immediately, before waiting for the frame witness.
+          const rejected = assert.rejects(
+            running,
+            primaryFailure
+              ? { code: operation === "plan" ? "plan_field_not_found" : "flow_submit_undeclared" }
+              : /DevTools socket did not close within 80 ms/,
+          );
+          await cdp.closeResponse.received;
+          const frameAt = performance.now();
+          await rejected;
+          assert.ok(performance.now() - frameAt < 1500, "bounded socket wait reaches tab cleanup");
+          assert.equal(tabAttempted, true);
+          assert.ok(surf.stdioCalls().some((call) => call[0] === "tab.close"));
+          assert.equal(cdp.closeResponse.replies, 0);
+          assert.equal(cdp.openSockets(), 1, "native timeout is not forced peer teardown");
+        },
+        { stdio: true, holdCloseReply: true },
+      );
+    });
   }
 }

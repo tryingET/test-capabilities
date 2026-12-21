@@ -929,47 +929,43 @@ test("a command whose output passes spawnSync's buffer ends there in the session
   }
 });
 
-test(
-  "repair: adapter overflow is sent loss while genuine startup failure stays unsent",
-  { timeout: 10000 },
-  async () => {
-    const { runSurfCommand, runSurfCommandVia, startSurfStdio, settleSurfAttempt } =
-      await importRuntimeModule("core/surf-adapter.js");
-    const { surfTransportLost } = await importRuntimeModule("core/surf-session-interruption.js");
-    const { SurfCommandError } = await importRuntimeModule("core/surf-runtime.js");
-    const missing = { command: "/nonexistent/surf", baseArgs: [] };
-    const stdio = startSurfStdio(missing);
-    try {
-      const startup = await runSurfCommandVia(stdio, missing, ["type", "x"], {
-        effect: "mutating",
-      });
-      assert.equal(startup.failure.code, "spawn_failed");
-      assert.equal(surfTransportLost(startup), false, "nothing was dispatched to a child");
-      assert.equal(runSurfCommand(missing, ["type", "x"]).failure.code, "spawn_failed");
-    } finally {
-      await stdio.close();
-    }
-    const wholeReply = {
-      run: async () => ({
-        raw: {
-          source: "surf",
-          exitCode: 0,
-          stdout: "x".repeat(1_200_000),
-          stderr: "",
-          durationMs: 1,
-        },
-      }),
-    };
-    const overflow = await runSurfCommandVia(wholeReply, missing, ["type", "x"], {
+test("repair: adapter overflow is sent loss while genuine startup failure stays unsent", async () => {
+  const { runSurfCommand, runSurfCommandVia, startSurfStdio, settleSurfAttempt } =
+    await importRuntimeModule("core/surf-adapter.js");
+  const { surfTransportLost } = await importRuntimeModule("core/surf-session-interruption.js");
+  const { SurfCommandError } = await importRuntimeModule("core/surf-runtime.js");
+  const missing = { command: "/nonexistent/surf", baseArgs: [] };
+  const stdio = startSurfStdio(missing);
+  try {
+    const startup = await runSurfCommandVia(stdio, missing, ["type", "x"], {
       effect: "mutating",
     });
-    assert.equal(overflow.failure.code, "signal_SIGTERM");
-    assert.equal(overflow.outcome.code, "signal_SIGTERM");
-    assert.equal(overflow.outcome.basis, "indeterminate");
-    assert.equal(surfTransportLost(overflow), true);
-    assert.equal(
-      settleSurfAttempt({ attempt: 1, error: new SurfCommandError(overflow) }).outcome,
-      "unknown",
-    );
-  },
-);
+    assert.equal(startup.failure.code, "spawn_failed");
+    assert.equal(surfTransportLost(startup), false, "nothing was dispatched to a child");
+    assert.equal(runSurfCommand(missing, ["type", "x"]).failure.code, "spawn_failed");
+  } finally {
+    await stdio.close();
+  }
+  const wholeReply = {
+    run: async () => ({
+      raw: {
+        source: "surf",
+        exitCode: 0,
+        stdout: "x".repeat(1_200_000),
+        stderr: "",
+        durationMs: 1,
+      },
+    }),
+  };
+  const overflow = await runSurfCommandVia(wholeReply, missing, ["type", "x"], {
+    effect: "mutating",
+  });
+  assert.equal(overflow.failure.code, "signal_SIGTERM");
+  assert.equal(overflow.outcome.code, "signal_SIGTERM");
+  assert.equal(overflow.outcome.basis, "indeterminate");
+  assert.equal(surfTransportLost(overflow), true);
+  assert.equal(
+    settleSurfAttempt({ attempt: 1, error: new SurfCommandError(overflow) }).outcome,
+    "unknown",
+  );
+});

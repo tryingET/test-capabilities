@@ -18,6 +18,7 @@ import {
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { SurfSession } = await importRuntimeModule("core/surf-session.js");
+const { SurfStdio } = await importRuntimeModule("core/surf-stdio.js");
 const { createRunContext } = await importRuntimeModule("core/run-context.js");
 const { SESSION_LIFECYCLE_EFFECT } = await importRuntimeModule("core/browser-session.js");
 const { bindsOverCdp, holdCdpActions, invalidateSessionCdp, releaseCdpActions, runStepInFrame } =
@@ -112,7 +113,7 @@ async function withFakes(body, surfOptions = {}, cdpOptions = {}) {
     })();
     return torn;
   };
-  // node:test ends a test at its { timeout } without settling the body: teardown may not live
+  // node:test ends a test at a bound without settling the body: teardown may not live
   // only behind the body's `finally`, or the fake's listening socket outlives the file.
   teardownCurrent = teardown;
   try {
@@ -323,29 +324,25 @@ for (const [label, fault] of [
   });
 }
 
-test(
-  "CDP sent input that is handled but never answered terminalizes at the command budget",
-  { timeout: 22000 },
-  async () => {
-    await withFakes(async ({ surf, cdp, makeSession, context }) => {
-      const session = makeSession();
-      await session.open();
-      await session.gate();
-      await holdCdpActions(session);
-      const plan = await session.plan(PLAN_REQUEST);
-      const runner = await session.apply({ plan, mode: "fill", channel: "cdp" });
-      cdp.dropReplyAfterHandled((message) => message.method === "Input.insertText", {
-        disconnect: false,
-      });
-      await assert.rejects(runner.setValue("card"), { code: "mutation_outcome_unknown" });
-      assert.equal(cdp.values["#card"], "4242");
-      assert.equal(cdp.methods.filter((method) => method === "Input.insertText").length, 1);
-      assert.equal(context.ledger.receipts()[0].outcome, "unknown");
-      assert.match(context.ledger.receipts()[0].error.message, /did not answer within 15000 ms/);
-      await assertTerminal(session, surf, cdp);
+test("CDP sent input that is handled but never answered terminalizes at the command budget", async () => {
+  await withFakes(async ({ surf, cdp, makeSession, context }) => {
+    const session = makeSession();
+    await session.open();
+    await session.gate();
+    await holdCdpActions(session);
+    const plan = await session.plan(PLAN_REQUEST);
+    const runner = await session.apply({ plan, mode: "fill", channel: "cdp" });
+    cdp.dropReplyAfterHandled((message) => message.method === "Input.insertText", {
+      disconnect: false,
     });
-  },
-);
+    await assert.rejects(runner.setValue("card"), { code: "mutation_outcome_unknown" });
+    assert.equal(cdp.values["#card"], "4242");
+    assert.equal(cdp.methods.filter((method) => method === "Input.insertText").length, 1);
+    assert.equal(context.ledger.receipts()[0].outcome, "unknown");
+    assert.match(context.ledger.receipts()[0].error.message, /did not answer within 15000 ms/);
+    await assertTerminal(session, surf, cdp);
+  });
+});
 
 test("a queued UNSENT command cannot fall back after the preceding SENT command lost its reply", async () => {
   await withFakes(
@@ -614,362 +611,325 @@ async function blockerPeer(t, options = {}) {
 }
 
 for (const point of ["before frame resolution", "after handled focus before reply"]) {
-  test(
-    `revocation ${point} prevents every later async input continuation`,
-    { timeout: 5000 },
-    async (t) => {
-      const { cdp, env, session } = await blockerPeer(t);
-      await holdCdpActions(session, env);
-      const gate = point.startsWith("after")
-        ? cdp.gateReplyAfterHandled((message) => message.method === "DOM.focus")
-        : undefined;
-      const pending = outcomeOf(runStepInFrame(session, env, fillStep));
-      if (gate) await gate.handled;
-      const sentAtRevocation = [...cdp.methods];
-      invalidateSessionCdp(session);
-      gate?.release();
-      const { error } = await pending;
-      assert.equal(cdp.values["#card"], undefined, "no text may be sent after revocation");
-      assert.deepEqual(
-        cdp.methods,
-        sentAtRevocation,
-        "no post-revocation RPC, including cleanup probes",
-      );
-      assert.equal(error.code, "mutation_outcome_unknown");
-      await releaseCdpActions(session);
-      assert.equal(cdp.closeResponse.frames, 1);
-      assert.equal(await cdp.drained(), 0);
-      await assert.rejects(holdCdpActions(session, env), reinit);
-      assert.equal(cdp.socketsOpened(), 1, "no automatic new binding");
-    },
-  );
+  test(`revocation ${point} prevents every later async input continuation`, async (t) => {
+    const { cdp, env, session } = await blockerPeer(t);
+    await holdCdpActions(session, env);
+    const gate = point.startsWith("after")
+      ? cdp.gateReplyAfterHandled((message) => message.method === "DOM.focus")
+      : undefined;
+    const pending = outcomeOf(runStepInFrame(session, env, fillStep));
+    if (gate) await gate.handled;
+    const sentAtRevocation = [...cdp.methods];
+    invalidateSessionCdp(session);
+    gate?.release();
+    const { error } = await pending;
+    assert.equal(cdp.values["#card"], undefined, "no text may be sent after revocation");
+    assert.deepEqual(
+      cdp.methods,
+      sentAtRevocation,
+      "no post-revocation RPC, including cleanup probes",
+    );
+    assert.equal(error.code, "mutation_outcome_unknown");
+    await releaseCdpActions(session);
+    assert.equal(cdp.closeResponse.frames, 1);
+    assert.equal(await cdp.drained(), 0);
+    await assert.rejects(holdCdpActions(session, env), reinit);
+    assert.equal(cdp.socketsOpened(), 1, "no automatic new binding");
+  });
 }
 
 for (const fault of ["handled input reply error", "throwing mutating script"]) {
-  test(
-    `non-held ${fault} keeps its primary unknown despite withheld native close`,
-    { timeout: 5000 },
-    async (t) => {
-      const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
-      const gate = fault.startsWith("handled")
-        ? cdp.gateReplyAfterHandled((message) => message.method === "Input.insertText", {
-            error: "handled-input-primary",
-          })
-        : undefined;
-      const step = gate
-        ? fillStep
-        : {
-            command: "js",
-            args: ["throw new Error('script-primary')"],
-            frame: "main",
-            effect: "mutating",
-          };
-      const pending = outcomeOf(runStepInFrame(session, env, step));
-      if (gate) {
-        await gate.handled;
-        invalidateSessionCdp(session);
-        gate.release();
-      }
-      const { error } = await pending;
-      assert.equal(cdp.closeResponse.frames, 1, "bounded cleanup was attempted");
-      assert.equal(cdp.closeResponse.replies, 0);
-      assert.equal(cdp.openSockets(), 1, "timeout is not forced socket teardown");
-      assert.equal(error.code, "mutation_outcome_unknown");
-      assert.match(error.message, gate ? /handled-input-primary/ : /script-primary/);
-      assert.match(JSON.stringify(error.details.cleanup_errors), /did not close within 1000 ms/);
-      if (gate) {
-        assert.equal(cdp.values["#card"], "late");
-        assert.equal(cdp.methods.filter((method) => method === "Input.insertText").length, 1);
-      }
-      cdp.closeResponse.release();
-      assert.equal(await cdp.drained(), 0);
-    },
-  );
+  test(`non-held ${fault} keeps its primary unknown despite withheld native close`, async (t) => {
+    const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
+    const gate = fault.startsWith("handled")
+      ? cdp.gateReplyAfterHandled((message) => message.method === "Input.insertText", {
+          error: "handled-input-primary",
+        })
+      : undefined;
+    const step = gate
+      ? fillStep
+      : {
+          command: "js",
+          args: ["throw new Error('script-primary')"],
+          frame: "main",
+          effect: "mutating",
+        };
+    const pending = outcomeOf(runStepInFrame(session, env, step));
+    if (gate) {
+      await gate.handled;
+      invalidateSessionCdp(session);
+      gate.release();
+    }
+    const { error } = await pending;
+    assert.equal(cdp.closeResponse.frames, 1, "bounded cleanup was attempted");
+    assert.equal(cdp.closeResponse.replies, 0);
+    assert.equal(cdp.openSockets(), 1, "timeout is not forced socket teardown");
+    assert.equal(error.code, "mutation_outcome_unknown");
+    assert.match(error.message, gate ? /handled-input-primary/ : /script-primary/);
+    assert.match(JSON.stringify(error.details.cleanup_errors), /did not close within 1000 ms/);
+    if (gate) {
+      assert.equal(cdp.values["#card"], "late");
+      assert.equal(cdp.methods.filter((method) => method === "Input.insertText").length, 1);
+    }
+    cdp.closeResponse.release();
+    assert.equal(await cdp.drained(), 0);
+  });
 }
 
-test(
-  "failed startup read preserves its error while awaiting bounded native cleanup",
-  { timeout: 5000 },
-  async (t) => {
-    const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
-    const gate = cdp.gateReplyAfterHandled(
-      (message) => message.method === "Accessibility.getFullAXTree",
-      { error: "startup-read-primary" },
-    );
-    const pending = outcomeOf(holdCdpActions(session, env));
-    await gate.handled;
-    invalidateSessionCdp(session);
-    gate.release();
-    const { error } = await pending;
-    await cdp.closeResponse.received;
-    assert.match(error.message, /startup-read-primary/);
-    assert.match(JSON.stringify(error.cleanupErrors), /did not close within 1000 ms/);
-    assert.equal(cdp.openSockets(), 1, "bounded waiter does not force native socket teardown");
-    cdp.closeResponse.release();
-    assert.equal(await cdp.drained(), 0);
-  },
-);
+test("failed startup read preserves its error while awaiting bounded native cleanup", async (t) => {
+  const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
+  const gate = cdp.gateReplyAfterHandled(
+    (message) => message.method === "Accessibility.getFullAXTree",
+    { error: "startup-read-primary" },
+  );
+  const pending = outcomeOf(holdCdpActions(session, env));
+  await gate.handled;
+  invalidateSessionCdp(session);
+  gate.release();
+  const { error } = await pending;
+  await cdp.closeResponse.received;
+  assert.match(error.message, /startup-read-primary/);
+  assert.match(JSON.stringify(error.cleanupErrors), /did not close within 1000 ms/);
+  assert.equal(cdp.openSockets(), 1, "bounded waiter does not force native socket teardown");
+  cdp.closeResponse.release();
+  assert.equal(await cdp.drained(), 0);
+});
 
-test(
-  "owned-tab proof failure keeps the original error identity and secondary close timeout",
-  { timeout: 5000 },
-  async (t) => {
-    const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
-    const primary = new Error("owned-tab-proof-primary");
-    session.evaluate = async () => {
-      throw primary;
-    };
-    const { error } = await outcomeOf(holdCdpActions(session, env));
-    assert.equal(cdp.closeResponse.frames, 1);
-    assert.equal(cdp.openSockets(), 1);
-    assert.strictEqual(error, primary, "cleanup cannot overwrite the original proof error");
-    assert.match(JSON.stringify(error.cleanupErrors), /did not close within 1000 ms/);
-    cdp.closeResponse.release();
-    assert.equal(await cdp.drained(), 0);
-  },
-);
+test("owned-tab proof failure keeps the original error identity and secondary close timeout", async (t) => {
+  const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
+  const primary = new Error("owned-tab-proof-primary");
+  session.evaluate = async () => {
+    throw primary;
+  };
+  const { error } = await outcomeOf(holdCdpActions(session, env));
+  assert.equal(cdp.closeResponse.frames, 1);
+  assert.equal(cdp.openSockets(), 1);
+  assert.strictEqual(error, primary, "cleanup cannot overwrite the original proof error");
+  assert.match(JSON.stringify(error.cleanupErrors), /did not close within 1000 ms/);
+  cdp.closeResponse.release();
+  assert.equal(await cdp.drained(), 0);
+});
 
 for (const phase of [
   "initial acquired actions",
   "pinned target acquired actions",
   "pending owned-tab proof",
 ]) {
-  test(
-    `revoked ${phase} releases the failed binding without leaking its socket`,
-    { timeout: 5000 },
-    async (t) => {
-      const { cdp, env, session } = await blockerPeer(t);
-      if (phase.startsWith("pinned")) {
-        await holdCdpActions(session, env);
-        await releaseCdpActions(session);
-      }
-      const proofEntered = deferred();
-      const proofAnswer = deferred();
-      if (phase.startsWith("pending"))
-        session.evaluate = async () => {
-          proofEntered.resolve();
-          return proofAnswer.promise;
-        };
-      const gate = phase.startsWith("pending")
-        ? undefined
-        : cdp.gateReplyAfterHandled((message) => message.method === "Page.enable");
-      const pending = outcomeOf(holdCdpActions(session, env));
-      if (gate) await gate.handled;
-      else await proofEntered.promise;
-      const sentAtRevocation = [...cdp.methods];
-      const closesBefore = cdp.closeResponse.frames;
-      invalidateSessionCdp(session);
-      if (gate) gate.release();
-      else proofAnswer.resolve("owned-proof");
-      const { error } = await pending;
+  test(`revoked ${phase} releases the failed binding without leaking its socket`, async (t) => {
+    const { cdp, env, session } = await blockerPeer(t);
+    if (phase.startsWith("pinned")) {
+      await holdCdpActions(session, env);
       await releaseCdpActions(session);
-      assert.equal(error.code, "surf_session_interrupted");
-      assert.deepEqual(
-        cdp.methods,
-        sentAtRevocation,
-        "no proof or binding RPC may continue after revocation",
-      );
-      assert.equal(
-        cdp.closeResponse.frames,
-        closesBefore + 1,
-        "the newly acquired binding was closed",
-      );
-      assert.equal(await cdp.drained(), 0, "no abandoned socket");
-      assert.equal(cdp.socketsOpened(), phase.startsWith("pinned") ? 2 : 1);
-    },
-  );
+    }
+    const proofEntered = deferred();
+    const proofAnswer = deferred();
+    if (phase.startsWith("pending"))
+      session.evaluate = async () => {
+        proofEntered.resolve();
+        return proofAnswer.promise;
+      };
+    const gate = phase.startsWith("pending")
+      ? undefined
+      : cdp.gateReplyAfterHandled((message) => message.method === "Page.enable");
+    const pending = outcomeOf(holdCdpActions(session, env));
+    if (gate) await gate.handled;
+    else await proofEntered.promise;
+    const sentAtRevocation = [...cdp.methods];
+    const closesBefore = cdp.closeResponse.frames;
+    invalidateSessionCdp(session);
+    if (gate) gate.release();
+    else proofAnswer.resolve("owned-proof");
+    const { error } = await pending;
+    await releaseCdpActions(session);
+    assert.equal(error.code, "surf_session_interrupted");
+    assert.deepEqual(
+      cdp.methods,
+      sentAtRevocation,
+      "no proof or binding RPC may continue after revocation",
+    );
+    assert.equal(
+      cdp.closeResponse.frames,
+      closesBefore + 1,
+      "the newly acquired binding was closed",
+    );
+    assert.equal(await cdp.drained(), 0, "no abandoned socket");
+    assert.equal(cdp.socketsOpened(), phase.startsWith("pinned") ? 2 : 1);
+  });
 }
 
-test(
-  "repair: CDP revocation while stdio refuses fences the unsent CLI fallback",
-  { timeout: 10000 },
-  async () => {
-    const { SurfStdio } = await importRuntimeModule("core/surf-stdio.js");
+test("repair: CDP revocation while stdio refuses fences the unsent CLI fallback", async (t) => {
+  const refused = deferred();
+  const resume = deferred();
+  // A test ended by a bound must not leave the step parked. The signal aborts before teardown.
+  t.signal.addEventListener("abort", () => resume.resolve(), { once: true });
+  const original = SurfStdio.prototype.run;
+  // Patched at test start through t.mock: the runner restores it however the test ends.
+  t.mock.method(SurfStdio.prototype, "run", async function (argv, timeoutMs) {
+    const answer = await original.call(this, argv, timeoutMs);
+    if (argv[0] === "type") {
+      assert.deepEqual(answer, { refused: true }, "the stdio command was never executed");
+      refused.resolve();
+      await resume.promise;
+    }
+    return answer;
+  });
+  await withFakes(
+    async ({ surf, cdp, makeSession, context }) => {
+      const session = makeSession();
+      await session.open();
+      await session.gate();
+      await holdCdpActions(session);
+      try {
+        const pending = outcomeOf(
+          session.step({
+            id: "revoked-refusal",
+            command: "type",
+            args: ["late", "--selector", "#card"],
+            intent: "fill",
+            read: (reply) => reply,
+          }),
+        );
+        // The first of two facts: a step that settled without a refusal fails here, not at a bound.
+        const first = await Promise.race([
+          refused.promise.then(() => "refused"),
+          pending.then(() => "settled"),
+        ]);
+        assert.equal(first, "refused", "the step settled without a refusal");
+        cdp.disconnectUnexpectedly();
+        await cdp.drained();
+        await until(() => session.tab === undefined);
+        const sentAtRevocation = commands(surf);
+        resume.resolve();
+        const { error } = await pending;
+        assert.deepEqual(commands(surf), sentAtRevocation, "no CLI fallback after revocation");
+        assert.equal(error.code, "surf_session_interrupted");
+        assert.equal(context.ledger.receipts()[0].outcome, "failed", "unsent mutation did nothing");
+        const state = JSON.parse(readFileSync(path.join(surf.dir, "state", "tabs.json"), "utf8"));
+        assert.equal(state.fields?.[PAGE]?.["#card"], undefined);
+        await assertTerminal(session, surf, cdp);
+      } finally {
+        resume.resolve();
+      }
+    },
+    { stdioRefuse: "type" },
+  );
+});
+
+test("repair: acknowledged non-held mutation with failed cleanup remains unknown and blocks cross-run replay", async () => {
+  await withFakes(
+    async ({ surf, cdp, makeSession, context, dir }) => {
+      const session = makeSession();
+      await session.open();
+      await session.gate();
+      const step = {
+        id: "cleanup-fill",
+        command: "type",
+        args: ["late", "--selector", "#card"],
+        frame: "main",
+        intent: "fill",
+        idempotencyKey: "cleanup-acknowledged-fill",
+        read: (reply) => reply,
+      };
+      const gate = cdp.gateReplyAfterHandled((message) => message.method === "Input.insertText");
+      const pending = outcomeOf(session.step(step));
+      try {
+        await gate.handled;
+        assert.equal(cdp.values["#card"], "late", "input handled before successful answer");
+        gate.release();
+        await cdp.closeResponse.received;
+        const { error } = await pending;
+        const receipt = context.ledger.receipts()[0];
+        assert.equal(receipt.outcome, "unknown");
+        assert.equal(error.code, "mutation_outcome_unknown");
+        assert.equal(receipt.error.code, "mutation_outcome_unknown");
+        assert.match(receipt.error.message, /acknowledged.*cleanup/i);
+        assert.match(receipt.error.message, /did not close within 1000 ms/);
+        assert.equal(
+          receiptsIn(dir).find((entry) => entry.receipt_id === receipt.receipt_id).outcome,
+          "unknown",
+        );
+        cdp.closeResponse.release();
+        assert.equal(await cdp.drained(), 0);
+        const nextContext = createRunContext({
+          operationId: "surf.apply",
+          effect: SESSION_LIFECYCLE_EFFECT,
+          config: {
+            receipts: { dir: path.join(dir, "receipts"), ephemeral: true },
+            mutation: { allowOrigins: ["https://shop.example"] },
+          },
+        });
+        assert.notEqual(nextContext.runId, context.runId);
+        const next = new SurfSession({ context: nextContext, url: PAGE });
+        await next.open();
+        await next.gate();
+        const before = [...cdp.methods];
+        await assert.rejects(next.step(step), { code: "mutation_replay_refused" });
+        assert.deepEqual(cdp.methods, before, "replay refused before any CDP dispatch");
+        assert.equal(cdp.methods.filter((method) => method === "Input.insertText").length, 1);
+        assert.equal(
+          surf.stdioCalls().some((call) => call[0] === "type"),
+          false,
+        );
+      } finally {
+        cdp.closeResponse.release();
+      }
+    },
+    {},
+    { holdCloseReply: true },
+  );
+});
+
+for (const stdio of [true, false]) {
+  test(`repair: sent ${stdio ? "stdio" : "CLI"} output overflow terminalizes after handled mutation`, async () => {
     await withFakes(
       async ({ surf, cdp, makeSession, context }) => {
         const session = makeSession();
         await session.open();
         await session.gate();
-        await holdCdpActions(session);
-        const refused = deferred();
-        const resume = deferred();
-        const original = SurfStdio.prototype.run;
-        SurfStdio.prototype.run = async function (argv, timeoutMs) {
-          const answer = await original.call(this, argv, timeoutMs);
-          if (argv[0] === "type") {
-            assert.deepEqual(answer, { refused: true }, "the stdio command was never executed");
-            refused.resolve();
-            await resume.promise;
-          }
-          return answer;
-        };
-        try {
-          const pending = outcomeOf(
-            session.step({
-              id: "revoked-refusal",
-              command: "type",
-              args: ["late", "--selector", "#card"],
-              intent: "fill",
-              read: (reply) => reply,
-            }),
-          );
-          await refused.promise;
-          cdp.disconnectUnexpectedly();
-          await cdp.drained();
-          await until(() => session.tab === undefined);
-          const sentAtRevocation = commands(surf);
-          resume.resolve();
-          const { error } = await pending;
-          assert.deepEqual(commands(surf), sentAtRevocation, "no CLI fallback after revocation");
-          assert.equal(error.code, "surf_session_interrupted");
-          assert.equal(
-            context.ledger.receipts()[0].outcome,
-            "failed",
-            "unsent mutation did nothing",
-          );
-          const state = JSON.parse(readFileSync(path.join(surf.dir, "state", "tabs.json"), "utf8"));
-          assert.equal(state.fields?.[PAGE]?.["#card"], undefined);
-          await assertTerminal(session, surf, cdp);
-        } finally {
-          resume.resolve();
-          SurfStdio.prototype.run = original;
-        }
+        const pending = outcomeOf(
+          session.step({
+            id: "overflow-fill",
+            command: "type",
+            args: ["late", "--selector", "#card"],
+            intent: "fill",
+            read: (reply) => reply,
+          }),
+        );
+        const { error } = await pending;
+        const state = JSON.parse(readFileSync(path.join(surf.dir, "state", "tabs.json"), "utf8"));
+        assert.equal(state.fields[PAGE]["#card"].value, "late", "mutation preceded buffer kill");
+        assert.equal(session.tab, undefined, "sent overflow revokes the owned tab");
+        assert.equal(error.code, "mutation_outcome_unknown");
+        const receipt = context.ledger.receipts()[0];
+        assert.equal(receipt.outcome, "unknown");
+        assert.equal(receipt.error.code, "signal_SIGTERM");
+        assert.ok(receipt.evidence.includes("basis:indeterminate"));
+        assert.equal(surf.calls().filter((call) => call[0] === "type").length, 1);
+        assert.equal(surf.stdioCalls().filter((call) => call[0] === "type").length, stdio ? 1 : 0);
+        await assertTerminal(session, surf, cdp);
       },
-      { stdioRefuse: "type" },
+      { stdio, floodOn: "type" },
     );
-  },
-);
-
-test(
-  "repair: acknowledged non-held mutation with failed cleanup remains unknown and blocks cross-run replay",
-  { timeout: 10000 },
-  async () => {
-    await withFakes(
-      async ({ surf, cdp, makeSession, context, dir }) => {
-        const session = makeSession();
-        await session.open();
-        await session.gate();
-        const step = {
-          id: "cleanup-fill",
-          command: "type",
-          args: ["late", "--selector", "#card"],
-          frame: "main",
-          intent: "fill",
-          idempotencyKey: "cleanup-acknowledged-fill",
-          read: (reply) => reply,
-        };
-        const gate = cdp.gateReplyAfterHandled((message) => message.method === "Input.insertText");
-        const pending = outcomeOf(session.step(step));
-        try {
-          await gate.handled;
-          assert.equal(cdp.values["#card"], "late", "input handled before successful answer");
-          gate.release();
-          await cdp.closeResponse.received;
-          const { error } = await pending;
-          const receipt = context.ledger.receipts()[0];
-          assert.equal(receipt.outcome, "unknown");
-          assert.equal(error.code, "mutation_outcome_unknown");
-          assert.equal(receipt.error.code, "mutation_outcome_unknown");
-          assert.match(receipt.error.message, /acknowledged.*cleanup/i);
-          assert.match(receipt.error.message, /did not close within 1000 ms/);
-          assert.equal(
-            receiptsIn(dir).find((entry) => entry.receipt_id === receipt.receipt_id).outcome,
-            "unknown",
-          );
-          cdp.closeResponse.release();
-          assert.equal(await cdp.drained(), 0);
-          const nextContext = createRunContext({
-            operationId: "surf.apply",
-            effect: SESSION_LIFECYCLE_EFFECT,
-            config: {
-              receipts: { dir: path.join(dir, "receipts"), ephemeral: true },
-              mutation: { allowOrigins: ["https://shop.example"] },
-            },
-          });
-          assert.notEqual(nextContext.runId, context.runId);
-          const next = new SurfSession({ context: nextContext, url: PAGE });
-          await next.open();
-          await next.gate();
-          const before = [...cdp.methods];
-          await assert.rejects(next.step(step), { code: "mutation_replay_refused" });
-          assert.deepEqual(cdp.methods, before, "replay refused before any CDP dispatch");
-          assert.equal(cdp.methods.filter((method) => method === "Input.insertText").length, 1);
-          assert.equal(
-            surf.stdioCalls().some((call) => call[0] === "type"),
-            false,
-          );
-        } finally {
-          cdp.closeResponse.release();
-        }
-      },
-      {},
-      { holdCloseReply: true },
-    );
-  },
-);
-
-for (const stdio of [true, false]) {
-  test(
-    `repair: sent ${stdio ? "stdio" : "CLI"} output overflow terminalizes after handled mutation`,
-    { timeout: 10000 },
-    async () => {
-      await withFakes(
-        async ({ surf, cdp, makeSession, context }) => {
-          const session = makeSession();
-          await session.open();
-          await session.gate();
-          const pending = outcomeOf(
-            session.step({
-              id: "overflow-fill",
-              command: "type",
-              args: ["late", "--selector", "#card"],
-              intent: "fill",
-              read: (reply) => reply,
-            }),
-          );
-          const { error } = await pending;
-          const state = JSON.parse(readFileSync(path.join(surf.dir, "state", "tabs.json"), "utf8"));
-          assert.equal(state.fields[PAGE]["#card"].value, "late", "mutation preceded buffer kill");
-          assert.equal(session.tab, undefined, "sent overflow revokes the owned tab");
-          assert.equal(error.code, "mutation_outcome_unknown");
-          const receipt = context.ledger.receipts()[0];
-          assert.equal(receipt.outcome, "unknown");
-          assert.equal(receipt.error.code, "signal_SIGTERM");
-          assert.ok(receipt.evidence.includes("basis:indeterminate"));
-          assert.equal(surf.calls().filter((call) => call[0] === "type").length, 1);
-          assert.equal(
-            surf.stdioCalls().filter((call) => call[0] === "type").length,
-            stdio ? 1 : 0,
-          );
-          await assertTerminal(session, surf, cdp);
-        },
-        { stdio, floodOn: "type" },
-      );
-    },
-  );
+  });
 }
 
-test(
-  "repair control: acknowledged non-held read cleanup rejection is not a mutation-unknown error",
-  { timeout: 10000 },
-  async (t) => {
-    const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
-    const pending = outcomeOf(
-      runStepInFrame(session, env, {
-        command: "js",
-        args: ["document.title"],
-        frame: "main",
-        effect: "read_only",
-      }),
-    );
-    try {
-      await cdp.closeResponse.received;
-      const { error } = await pending;
-      assert.equal(error.code, undefined);
-      assert.match(error.message, /did not close within 1000 ms/);
-    } finally {
-      cdp.closeResponse.release();
-    }
-    assert.equal(await cdp.drained(), 0);
-  },
-);
+test("repair control: acknowledged non-held read cleanup rejection is not a mutation-unknown error", async (t) => {
+  const { cdp, env, session } = await blockerPeer(t, { holdCloseReply: true });
+  const pending = outcomeOf(
+    runStepInFrame(session, env, {
+      command: "js",
+      args: ["document.title"],
+      frame: "main",
+      effect: "read_only",
+    }),
+  );
+  try {
+    await cdp.closeResponse.received;
+    const { error } = await pending;
+    assert.equal(error.code, undefined);
+    assert.match(error.message, /did not close within 1000 ms/);
+  } finally {
+    cdp.closeResponse.release();
+  }
+  assert.equal(await cdp.drained(), 0);
+});

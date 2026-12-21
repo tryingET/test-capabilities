@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import process from "node:process";
 import test from "node:test";
 import { runInStub } from "./fixtures/stub-dom.mjs";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
-import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { createFakeSurf } from "./helpers/fake-surf.mjs";
+import { ownFixture } from "./helpers/fixture-teardown.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 /**
@@ -136,26 +136,27 @@ async function withFakes(body, { cdp: withCdp = true, model = MODEL } = {}) {
   tree.form = structuredClone(model);
   const cdp = withCdp ? await startFakeCdp({ pages: { P1: { url: PAGE, tree } } }) : undefined;
   const dir = mkdtempSync(path.join(os.tmpdir(), "tc-shadow-"));
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-  if (cdp) process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
-  else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = "http://127.0.0.1:1";
+  // registered at once: the teardown runs when the test ends, also when a bound ends it
+  const teardown = ownFixture({
+    surfBin: surf.path,
+    cdpEndpoint: cdp?.url ?? "http://127.0.0.1:1",
+    release: [
+      () => surf.cleanup(),
+      () => cdp?.close(),
+      () => rmSync(dir, { recursive: true, force: true }),
+    ],
+  });
   try {
-    await withFakeSurfEnv(surf.path, async () => {
-      await body({
-        surf,
-        cdp,
-        tree,
-        dir,
-        out: path.join(dir, "plan.json"),
-        config: writeConfig(dir),
-      });
+    await body({
+      surf,
+      cdp,
+      tree,
+      dir,
+      out: path.join(dir, "plan.json"),
+      config: writeConfig(dir),
     });
   } finally {
-    if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-    else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
-    surf.cleanup();
-    await cdp?.close();
-    rmSync(dir, { recursive: true, force: true });
+    await teardown();
   }
 }
 
@@ -512,30 +513,31 @@ test("a shadow form inside a frame is planned and filled there, through its host
       '    - "https://shop.example"\n    - "https://pay.example"',
     ),
   );
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-  process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+  const teardown = ownFixture({
+    surfBin: surf.path,
+    cdpEndpoint: cdp.url,
+    release: [
+      () => surf.cleanup(),
+      () => cdp.close(),
+      () => rmSync(dir, { recursive: true, force: true }),
+    ],
+  });
   try {
-    await withFakeSurfEnv(surf.path, async () => {
-      const out = path.join(dir, "plan.json");
-      await plan({ url: SHOP, frame: PAY, field: FIELDS, out, config });
-      const written = readPlan(out);
-      assert.equal(written.target.frame.url, PAY);
-      assert.equal(written.fields[0].resolved_selector, "#payhost >>> #card");
-      assert.equal(written.submit.control.selector, "#payhost >>> #pay");
-      const envelope = await apply({ plan: out, config });
-      assert.deepEqual(
-        envelope.result.fields.map((field) => field.matched),
-        [true, true],
-      );
-      assert.deepEqual(cdp.values, { "#payhost >>> #card": "4242", "#payhost >>> #country": "fr" });
-      assert.deepEqual(acting(surf), []);
-    });
+    const out = path.join(dir, "plan.json");
+    await plan({ url: SHOP, frame: PAY, field: FIELDS, out, config });
+    const written = readPlan(out);
+    assert.equal(written.target.frame.url, PAY);
+    assert.equal(written.fields[0].resolved_selector, "#payhost >>> #card");
+    assert.equal(written.submit.control.selector, "#payhost >>> #pay");
+    const envelope = await apply({ plan: out, config });
+    assert.deepEqual(
+      envelope.result.fields.map((field) => field.matched),
+      [true, true],
+    );
+    assert.deepEqual(cdp.values, { "#payhost >>> #card": "4242", "#payhost >>> #country": "fr" });
+    assert.deepEqual(acting(surf), []);
   } finally {
-    if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-    else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
-    surf.cleanup();
-    await cdp.close();
-    rmSync(dir, { recursive: true, force: true });
+    await teardown();
   }
 });
 

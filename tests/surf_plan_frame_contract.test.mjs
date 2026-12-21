@@ -5,7 +5,8 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
-import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { createFakeSurf } from "./helpers/fake-surf.mjs";
+import { ownFixture } from "./helpers/fixture-teardown.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 /**
@@ -195,18 +196,20 @@ async function withFakes(body, { tree = cdpTree() } = {}) {
   const surf = createFakeSurf({ pages: surfPages() });
   const cdp = await startFakeCdp({ pages: { P1: { url: SHOP, tree } } });
   const dir = mkdtempSync(path.join(os.tmpdir(), "tc-plan-frame-"));
-  const previous = process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-  process.env.TEST_CAPABILITIES_CDP_ENDPOINT = cdp.url;
+  // registered at once: the teardown runs when the test ends, also when a bound ends it
+  const teardown = ownFixture({
+    surfBin: surf.path,
+    cdpEndpoint: cdp.url,
+    release: [
+      () => surf.cleanup(),
+      () => cdp.close(),
+      () => rmSync(dir, { recursive: true, force: true }),
+    ],
+  });
   try {
-    await withFakeSurfEnv(surf.path, async () => {
-      await body({ surf, cdp, tree, dir, out: path.join(dir, "plan.json") });
-    });
+    await body({ surf, cdp, tree, dir, out: path.join(dir, "plan.json") });
   } finally {
-    if (previous === undefined) delete process.env.TEST_CAPABILITIES_CDP_ENDPOINT;
-    else process.env.TEST_CAPABILITIES_CDP_ENDPOINT = previous;
-    surf.cleanup();
-    await cdp.close();
-    rmSync(dir, { recursive: true, force: true });
+    await teardown();
   }
 }
 

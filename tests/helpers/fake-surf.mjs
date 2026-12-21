@@ -138,7 +138,7 @@ function readCalls(logFile) {
     .map((line) => JSON.parse(line));
 }
 
-const RUNTIME_ENV_KEYS = [
+export const RUNTIME_ENV_KEYS = [
   "TEST_CAPABILITIES_CDP_ENDPOINT",
   "TEST_CAPABILITIES_SURF_BIN",
   "TEST_CAPABILITIES_SURF_GO_BIN",

@@ -164,62 +164,51 @@ for (const scenario of ["fresh default handles", "same default handle", "explici
   });
 }
 
-test(
-  "Given a frozen clock, When the same handle captures twice, Then both trees survive",
-  { timeout: 5_000 },
-  async (t) => {
-    const dir = scratch();
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const tree = {
-      nodes: [
-        {
-          nodeId: "1",
-          backendDOMNodeId: 1,
-          role: { value: "button" },
-          name: { value: "first capture" },
-        },
-      ],
-    };
-    const fake = await startFakeCdp({ pages: { OWNED: { url: PAGE_URL, tree } } });
-    t.after(() => fake.close());
-    const context = observerContext(dir);
-    const clock = t.mock.method(Date, "now", () => 1_700_000_000_000);
-    const handle = createA11ySnapshotObserver({
-      context,
-      required: true,
-      env: { TEST_CAPABILITIES_CDP_ENDPOINT: fake.url },
-    });
-    const records = [];
-    for (const name of ["first capture", "second capture"]) {
-      tree.nodes[0].name.value = name;
-      const observation = await handle.observer.run(stubSession(context.runId, PAGE_URL));
-      assert.equal(observation.status, "captured");
-      assert.equal(
-        observation.sequence,
-        1,
-        "repeated reads do not increment the ordering sequence",
-      );
-      assert.equal(handle.observation(), observation);
-      const record = rememberArtifact(observation);
-      const body = JSON.parse(record.bytes.toString("utf8"));
-      assert.equal(body.sequence, 1);
-      assert.ok(body.snapshot.includes(name));
-      assert.equal(body.digest, snapshotDigest(body.snapshot));
-      assert.equal(observation.digest, body.digest);
-      assert.equal(observation.snapshot, undefined, "tree text stays out of the observation");
-      records.push(record);
-    }
-    clock.mock.restore(); // fixture drain deadlines must run on a progressing clock
-    assert.equal(await fake.drained(), 0);
-    assert.equal(
-      fake.methods.filter((method) => method === "Accessibility.getFullAXTree").length,
-      2,
-    );
-    assert.equal(fake.methods.includes("Target.createTarget"), false);
-    assert.notEqual(records[0].observation.digest, records[1].observation.digest);
-    assertRetainedArtifacts(dir, context.runId, records);
-  },
-);
+test("Given a frozen clock, When the same handle captures twice, Then both trees survive", async (t) => {
+  const dir = scratch();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const tree = {
+    nodes: [
+      {
+        nodeId: "1",
+        backendDOMNodeId: 1,
+        role: { value: "button" },
+        name: { value: "first capture" },
+      },
+    ],
+  };
+  const fake = await startFakeCdp({ pages: { OWNED: { url: PAGE_URL, tree } } });
+  t.after(() => fake.close());
+  const context = observerContext(dir);
+  const clock = t.mock.method(Date, "now", () => 1_700_000_000_000);
+  const handle = createA11ySnapshotObserver({
+    context,
+    required: true,
+    env: { TEST_CAPABILITIES_CDP_ENDPOINT: fake.url },
+  });
+  const records = [];
+  for (const name of ["first capture", "second capture"]) {
+    tree.nodes[0].name.value = name;
+    const observation = await handle.observer.run(stubSession(context.runId, PAGE_URL));
+    assert.equal(observation.status, "captured");
+    assert.equal(observation.sequence, 1, "repeated reads do not increment the ordering sequence");
+    assert.equal(handle.observation(), observation);
+    const record = rememberArtifact(observation);
+    const body = JSON.parse(record.bytes.toString("utf8"));
+    assert.equal(body.sequence, 1);
+    assert.ok(body.snapshot.includes(name));
+    assert.equal(body.digest, snapshotDigest(body.snapshot));
+    assert.equal(observation.digest, body.digest);
+    assert.equal(observation.snapshot, undefined, "tree text stays out of the observation");
+    records.push(record);
+  }
+  clock.mock.restore(); // fixture drain deadlines must run on a progressing clock
+  assert.equal(await fake.drained(), 0);
+  assert.equal(fake.methods.filter((method) => method === "Accessibility.getFullAXTree").length, 2);
+  assert.equal(fake.methods.includes("Target.createTarget"), false);
+  assert.notEqual(records[0].observation.digest, records[1].observation.digest);
+  assertRetainedArtifacts(dir, context.runId, records);
+});
 
 test("Given identity generation fails, When an optional refusal is observed, Then the reason survives with artifactError rather than a raw rejection", async (t) => {
   const dir = scratch();

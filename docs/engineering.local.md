@@ -83,15 +83,22 @@ gets `--test-timeout=300000` unless the caller passes its own, and the whole com
 (process group, exit 124) after `TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS` milliseconds (default 30
 minutes). On Node 22 (CI, `.nvmrc`) `--test-timeout` bounds each test file as a whole, not each
 test; on Node 26 it bounds each test at the top level or directly in a suite (a parent's
-subtests together) and neither suites
-nor files, so there the wall bound is the only bound of a file. Cucumber runs get only the wall
+subtests together) and neither suites nor files, so there the wall bound is the only bound of
+a file. Cucumber runs get only the wall
 bound, and `scripts/check-consumer-discovery.mjs` starts one `node --test` without the wrapper.
 Both bounds only turn a hang into a failure; neither decides a product verdict.
-Rules for new and touched tests (the remaining per-test deadlines and unconverted files are tracked
-in AK): do not give a test its own `{ timeout }` to bound a wait, because node:test ends the test
-at that deadline without settling its body, so teardown behind the body's `finally` never runs and
-the next test starts under the old one; register teardown with `t.after`/`afterEach` and wait for
-facts, not durations. A test that runs a fake helper process in its own process freezes the budget
+Rules for new and touched tests: no test in `tests/` has its own `{ timeout }` (AK11337), and
+none gets one. On an async body node:test ends the test at that deadline without settling the
+body, so teardown behind the body's `finally` runs late, under a later test, or never, and the
+next test starts under the old one. On a synchronous body the option never fires. On Node 26
+the runner bound above ends a test the same way; on Node 22 it ends the whole file and no hook
+runs. So register teardown with `t.after`/`afterEach` and wait for facts, not durations. A fixture that sets the runtime environment keys (`RUNTIME_ENV_KEYS`
+in `tests/helpers/fake-surf.mjs`) registers through `ownFixture` from
+`tests/helpers/fixture-teardown.mjs`: its teardown runs once when the test ends, also when a
+bound on that test ends it, and restores the environment only while that fixture still owns it.
+It is not for a test that runs subtests while a fixture is open. The other fixtures that
+still tear down behind `finally` alone, and the unconverted files, are tracked in AK.
+A test that runs a fake helper process in its own process freezes the budget
 clock with `freezeBudgets(t)` from `tests/helpers/frozen-budgets.mjs`: a helper budget then expires
 only when the test advances the clock by exactly that budget, after waiting for a fact the helper
 wrote. Do not sleep, retry or lengthen a budget instead. A test that runs the CLI in a child
