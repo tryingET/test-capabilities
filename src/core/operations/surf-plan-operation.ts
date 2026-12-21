@@ -54,7 +54,7 @@ export const SurfPlanOperationInputSchema = z.preprocess(
   z
     .object({
       url: z
-        .string({ required_error: "Surf plan requires --url with a valid URL." })
+        .string({ error: "Surf plan requires --url with a valid URL." })
         .url("Surf plan target must be a valid URL."),
       field: z
         .array(z.string().min(1))
@@ -66,7 +66,7 @@ export const SurfPlanOperationInputSchema = z.preprocess(
       submitText: z.string().min(1).optional(),
       submitSelector: z.string().min(1).optional(),
       frame: z.string().url("Surf plan --frame must name the frame by its URL.").optional(),
-      out: z.string({ required_error: "Surf plan requires --out <plan.json>." }).min(1),
+      out: z.string({ error: "Surf plan requires --out <plan.json>." }).min(1),
       config: z.string().min(1).optional(),
       json: z.boolean().optional().default(false),
     })

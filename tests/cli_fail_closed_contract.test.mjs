@@ -664,7 +664,7 @@ test("CLI heal command fails closed when findings evidence entries are not strin
     const result = runCli(["heal", "--dir", dir, "--dry-run", "--findings-input", findingsFile]);
 
     assert.notEqual(result.status, 0);
-    assert.match(`${result.stdout}\n${result.stderr}`, /Expected string/);
+    assert.match(`${result.stdout}\n${result.stderr}`, /expected string, received number/i);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

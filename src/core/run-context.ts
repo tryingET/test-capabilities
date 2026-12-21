@@ -30,7 +30,12 @@ import type { Adapter } from "./adapter.js";
 import { FileReceiptStore } from "./artifacts.js";
 import { bombadilAdapter } from "./bombadil-runtime.js";
 import { cliAdapter } from "./cli-adapter.js";
-import { MutationConfigSchema, ReceiptsConfigSchema, SurfSubmitConfigSchema } from "./config.js";
+import {
+  MutationConfigSchema,
+  ReceiptsConfigSchema,
+  SurfSubmitConfigSchema,
+  YAML_LOAD_OPTIONS,
+} from "./config.js";
 import type { EffectDeclaration, LedgerContext } from "./effects.js";
 import { MutationLedger, resolveEffectDeclaration } from "./effects.js";
 import { type ConfigInspection, inspectConfig } from "./operations/config-load-core.js";
@@ -230,7 +235,7 @@ const CONFIG_SCOPED_OPERATIONS = new Set([
 export function readConfigReceiptsSection(configPath: string): ConfigReceiptsSection {
   let raw: unknown;
   try {
-    raw = yaml.load(fs.readFileSync(configPath, "utf8"));
+    raw = yaml.load(fs.readFileSync(configPath, "utf8"), YAML_LOAD_OPTIONS);
   } catch {
     return {};
   }

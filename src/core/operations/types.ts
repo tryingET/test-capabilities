@@ -1,4 +1,4 @@
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType } from "zod";
 import type {
   HealingProposal,
   HealingProposalVerification,
@@ -588,7 +588,7 @@ export interface OperationDefinition<
   id: OperationId;
   route: Extract<CliRoute, { command: CliCommand }>;
   description: string;
-  inputSchema: ZodType<TParsedInput, ZodTypeDef, TRawInput>;
+  inputSchema: ZodType<TParsedInput, TRawInput>;
   /**
    * What this operation may do to the world (mutation-safety packet, "Declaration points").
    * The function form is for mode-dependent operations (`heal --dry-run` reads, `heal

@@ -16,7 +16,7 @@ const violation = z.union([
     .object({
       Always: z.object({
         violation: falsified,
-        subformula: z.record(z.unknown()),
+        subformula: z.record(z.string(), z.unknown()),
         start: time,
         end: time.nullable(),
         time,
@@ -29,7 +29,7 @@ export const page = z.object({
   url: text,
   hash_previous: counter.nullable(),
   hash_current: counter.nullable(),
-  action: z.union([z.null(), text, z.record(z.unknown())]),
+  action: z.union([z.null(), text, z.record(z.string(), z.unknown())]),
   screenshot: text,
   snapshots,
   violations: z.array(z.object({ name: text, violation })),

@@ -24,6 +24,7 @@ import type { BrowserStep, SessionReply } from "../browser-session.js";
 import { closeCdpAndOwnedTab } from "../cdp-close.js";
 import type { FlowActPayload } from "../cdp-flow-acts.js";
 import { holdCdpActions, releaseCdpActions } from "../cdp-step-transport.js";
+import { YAML_LOAD_OPTIONS } from "../config.js";
 import type { EffectDeclaration } from "../effects.js";
 import { MutationError } from "../effects.js";
 import type { FlowStep, SurfFlow } from "../flow-file.js";
@@ -74,7 +75,7 @@ export const SurfFlowOperationInputSchema = z.preprocess(
     return raw;
   },
   z.object({
-    file: z.string({ required_error: "Surf flow requires --file <flow.json|flow.yaml>." }).min(1),
+    file: z.string({ error: "Surf flow requires --file <flow.json|flow.yaml>." }).min(1),
     submit: z.boolean().optional().default(false),
     confirmFlow: z.string().min(1).optional(),
     receiptOut: z.string().min(1).optional(),
@@ -106,7 +107,7 @@ export async function readFlowFile(flowPath: string): Promise<SurfFlow> {
   const text = await fs.readFile(resolved, "utf-8");
   let raw: unknown;
   try {
-    raw = resolved.endsWith(".json") ? JSON.parse(text) : yaml.load(text);
+    raw = resolved.endsWith(".json") ? JSON.parse(text) : yaml.load(text, YAML_LOAD_OPTIONS);
   } catch (error) {
     // a parser's message, and even its reason, may quote the file, values included: say where only
     const { mark } = error as { mark?: { line: number; column: number } };

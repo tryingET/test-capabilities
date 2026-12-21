@@ -74,7 +74,7 @@ export const SurfApplyOperationInputSchema = z.preprocess(
   },
   z
     .object({
-      plan: z.string({ required_error: "Surf apply requires --plan <plan.json>." }).min(1),
+      plan: z.string({ error: "Surf apply requires --plan <plan.json>." }).min(1),
       submit: z.boolean().optional().default(false),
       confirmPlan: z.string().min(1).optional(),
       untilUrlPrefix: z.string().min(1).optional(),

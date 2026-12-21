@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import yaml from "js-yaml";
@@ -7,6 +9,9 @@ import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { TestCapabilitiesConfigSchema, TestCapabilitiesOrchestrator } =
   await importRuntimeModule("index.js");
+const { inspectConfig, loadConfig } = await importRuntimeModule(
+  "core/operations/config-load-core.js",
+);
 
 test("config schema accepts bounded propagation topology overrides", () => {
   const parsed = TestCapabilitiesConfigSchema.parse({
@@ -191,4 +196,24 @@ test("agents.<name>.frameProbe: surf only, with a readySelector, under either sp
       ),
     /frameProbe is read only by 'surf' agents/,
   );
+});
+
+test("YAML config loader caps merge-key expansion via js-yaml maxTotalMergeKeys", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tc-yaml-merge-"));
+  try {
+    const baseKeys = Array.from({ length: 16 }, (_, i) => `  k${i}: ${i}`).join("\n");
+    const merges = Array.from({ length: 20 }, (_, i) => `m${i}:\n  <<: *base`).join("\n");
+    const file = path.join(dir, "merge-dos.yaml");
+    writeFileSync(file, `base: &base\n${baseKeys}\n${merges}\n`, "utf8");
+
+    assert.throws(
+      () => loadConfig(file),
+      (error) => error?.name === "YAMLException" && /maxTotalMergeKeys/.test(error.message),
+    );
+    const inspected = inspectConfig(file);
+    assert.equal(inspected.shape.valid, false);
+    assert.match(inspected.shape.detail, /Invalid YAML/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

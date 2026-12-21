@@ -503,13 +503,15 @@ export const SurfPlanSchema = z
   .strict()
   // the landing the gates and the post-condition judge by is the one the fingerprint holds, and
   // apply refuses a live page whose URL is not the fingerprint's: a forged landing goes nowhere
-  .refine(
-    (plan) => (plan.target.frame ?? plan.target).landed_href === plan.fingerprint.url,
-    (plan) => ({
-      message: "must be the URL the fingerprint was taken at (fingerprint.url)",
-      path: plan.target.frame ? ["target", "frame", "landed_href"] : ["target", "landed_href"],
-    }),
-  );
+  .superRefine((plan, context) => {
+    if ((plan.target.frame ?? plan.target).landed_href !== plan.fingerprint.url) {
+      context.addIssue({
+        code: "custom",
+        message: "must be the URL the fingerprint was taken at (fingerprint.url)",
+        path: plan.target.frame ? ["target", "frame", "landed_href"] : ["target", "landed_href"],
+      });
+    }
+  });
 
 /** Parse a plan artifact, or refuse with the path in the message. */
 export function parsePlanArtifact(raw: unknown, planPath: string): SurfPlan {

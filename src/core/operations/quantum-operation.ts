@@ -12,7 +12,7 @@ import type {
 export const QuantumOperationInputSchema = z.object({
   target: z
     .string({
-      required_error: "Quantum simulation requires --target with a valid URL.",
+      error: "Quantum simulation requires --target with a valid URL.",
     })
     .url("Quantum target must be a valid URL."),
   branches: z.string().optional().default("100"),

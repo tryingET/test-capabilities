@@ -10,6 +10,9 @@
 import { z } from "zod";
 import { parseFrameHint } from "./frame-root-cause.js";
 
+/** Conservative DoS cap on YAML `<<` merge key expansion (js-yaml >= 4.3.0). */
+export const YAML_LOAD_OPTIONS = Object.freeze({ maxTotalMergeKeys: 256 });
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -36,13 +39,11 @@ function withAliases(
   return normalized;
 }
 
-export const TargetSchema = z
-  .object({
-    web: z.string().url().optional(),
-    api: z.string().url().optional(),
-    cli: z.string().optional(),
-  })
-  .strict();
+export const TargetSchema = z.strictObject({
+  web: z.url().optional(),
+  api: z.url().optional(),
+  cli: z.string().optional(),
+});
 
 const BombadilTerminalOptionsSchema = z.preprocess(
   (value) => withAliases(value, { command_args: "args" }),
@@ -78,7 +79,7 @@ const BombadilOptionsSchema = z.preprocess(
       chromeGrantPermissions: z.array(z.string().min(1)).optional(),
       headless: z.boolean().optional(),
       noSandbox: z.boolean().optional(),
-      remoteDebugger: z.string().url().optional(),
+      remoteDebugger: z.url().optional(),
       createTarget: z.boolean().optional(),
     })
     .strict(),
@@ -162,7 +163,7 @@ export const AgentConfigSchema = z.preprocess(
       for (const key of ["readySelector", "frameHint", "frameProbe"] as const) {
         if (agent[key] !== undefined && agent.type !== "surf") {
           context.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             path: [key],
             message: `${key} is read only by 'surf' agents; a '${agent.type}' agent would ignore it.`,
           });
@@ -170,7 +171,7 @@ export const AgentConfigSchema = z.preprocess(
       }
       if (agent.frameProbe === true && agent.readySelector === undefined) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["frameProbe"],
           message:
             "frameProbe needs readySelector: the probe looks for a selector that failed to be reached.",
@@ -181,7 +182,7 @@ export const AgentConfigSchema = z.preprocess(
       }
       if (agent.readySelector === undefined) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["frameHint"],
           message:
             "frameHint needs readySelector: the hint says which frame a failing selector lives in, and without one nothing in the run can fail to be reached.",
@@ -191,7 +192,7 @@ export const AgentConfigSchema = z.preprocess(
         parseFrameHint(agent.frameHint);
       } catch {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["frameHint"],
           message: `frameHint must be 'urlPrefix=<prefix>' or 'selector=<css>'; got '${agent.frameHint}'.`,
         });

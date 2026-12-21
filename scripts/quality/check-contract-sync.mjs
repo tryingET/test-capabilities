@@ -31,13 +31,13 @@
  *
  * `--write` regenerates the two generated files; it is the fix path a red names.
  *
- * Schema equivalence is structural rather than generated: `zod-to-json-schema`
- * would have to reproduce the committed `$defs`/`required` shape byte-for-byte
- * to be usable as the generator, and it does not - the published schema is
- * deliberately stricter about `required` than the accepting zod parser (a
- * producer must send `candidateChangeRef` and `impactScope`; the runtime accepts
- * a request without them). What must never drift is the property set and the
- * closedness, so that is what is compared, and no dependency is added.
+ * Schema equivalence is structural rather than generated: native Zod v4
+ * `z.toJSONSchema()` projects the runtime zod schemas to JSON Schema without
+ * private `_def` introspection or any extra dependency, while the published
+ * schema stays deliberately stricter about `required` than the accepting zod
+ * parser (a producer must send `candidateChangeRef` and `impactScope`; the
+ * runtime accepts a request without them). What must never drift is the
+ * property set and the closedness, so that is what is compared.
  *
  * Pure functions are exported for `tests/quality_ratchet_contract.test.mjs`; the
  * CLI entry point runs only when this file is the main module.
@@ -47,6 +47,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 export const CLI_HELP_DOC = "docs/api/cli-help.generated.md";
 export const EXPORTS_DOC = "docs/api/exports.generated.md";
@@ -250,29 +251,13 @@ export function renderCliHelpDoc(captures) {
   return lines.join("\n");
 }
 
-/** Unwraps optional/default/effect wrappers to the zod type that carries a shape. */
-export function unwrapZod(schema) {
-  let current = schema;
-  for (let hop = 0; hop < 12 && current; hop += 1) {
-    const def = current._def;
-    if (!def) {
-      return current;
-    }
-    if (def.innerType) {
-      current = def.innerType;
-      continue;
-    }
-    if (def.schema) {
-      current = def.schema;
-      continue;
-    }
-    if (def.type && def.typeName === "ZodArray") {
-      current = def.type;
-      continue;
-    }
-    return current;
+/** Converts a Zod v4 schema (or an already-generated JSON Schema node) to its object node. */
+export function zodToJsonSchemaNode(schema) {
+  let node = schema instanceof z.ZodType ? z.toJSONSchema(schema) : schema;
+  if (node?.type === "array" && node.items && typeof node.items === "object") {
+    node = node.items;
   }
-  return current;
+  return node;
 }
 
 /** Property names and closedness of one JSON Schema object node. */
@@ -284,13 +269,12 @@ export function jsonSchemaObject(node) {
   };
 }
 
-/** Property names and closedness of one zod object. */
+/** Property names and closedness of one zod object via native Zod v4 `z.toJSONSchema()`. */
 export function zodObject(schema) {
-  const unwrapped = unwrapZod(schema);
-  const shape = typeof unwrapped?._def?.shape === "function" ? unwrapped._def.shape() : undefined;
+  const node = zodToJsonSchemaNode(schema);
   return {
-    properties: new Set(Object.keys(shape ?? {})),
-    closed: unwrapped?._def?.unknownKeys === "strict",
+    properties: new Set(Object.keys(node?.properties ?? {})),
+    closed: node?.additionalProperties === false,
   };
 }
 
@@ -566,7 +550,8 @@ export function checkSchemas(root, replacement) {
     ),
   );
   const zodRoot = replacement.ReplacementValidationRequestSchema;
-  const shape = zodRoot?._def?.shape?.();
+  const generatedRoot = zodRoot instanceof z.ZodType ? z.toJSONSchema(zodRoot) : undefined;
+  const shape = generatedRoot?.type === "object" ? generatedRoot.properties : undefined;
   if (!shape) {
     failures.push(
       "dist/core/replacement-validation.js: ReplacementValidationRequestSchema is not a zod object",
@@ -574,7 +559,7 @@ export function checkSchemas(root, replacement) {
     return failures;
   }
   const bindings = [
-    ["request", requestSchema, zodRoot],
+    ["request", requestSchema, generatedRoot],
     ["request.target", requestSchema.properties?.target, shape.target],
     ["request.impactScope", requestSchema.properties?.impactScope, shape.impactScope],
     ["request.$defs.artifactRef", requestSchema.$defs?.artifactRef, shape.evidenceRefs],
@@ -632,14 +617,15 @@ export function checkProofLedger(resultSchema, zodEntry) {
     );
     return failures;
   }
-  const shape = unwrapZod(zodEntry)?._def?.shape?.();
+  const generated = zodEntry instanceof z.ZodType ? z.toJSONSchema(zodEntry) : undefined;
+  const shape = generated?.type === "object" ? generated.properties : undefined;
   if (!shape) {
     failures.push(
       "dist/core/replacement-validation.js: ReplacementValidationProofRequirementSchema is not a zod object",
     );
     return failures;
   }
-  failures.push(...compareSchemaNode("result.$defs.proofRequirement", node, zodEntry));
+  failures.push(...compareSchemaNode("result.$defs.proofRequirement", node, generated));
   const required = new Set(Array.isArray(node.required) ? node.required : []);
   const missing = Object.keys(shape).filter((key) => !required.has(key));
   if (missing.length > 0) {
@@ -647,14 +633,10 @@ export function checkProofLedger(resultSchema, zodEntry) {
       `schema result.$defs.proofRequirement: required lacks ${missing.join(", ")}, which the zod entry always requires`,
     );
   }
-  const codeDef = unwrapZod(shape.code)?._def;
-  const minLength = codeDef?.checks?.find((check) => check.kind === "min")?.value;
+  const codeDef = shape.code;
+  const minLength = codeDef?.minLength;
   const code = node.properties?.code;
-  if (
-    codeDef?.typeName !== "ZodString" ||
-    code?.type !== "string" ||
-    code.minLength !== minLength
-  ) {
+  if (codeDef?.type !== "string" || code?.type !== "string" || code.minLength !== minLength) {
     failures.push(
       `schema result.$defs.proofRequirement.code: ${JSON.stringify(code)} must be a string with minLength ${JSON.stringify(minLength)}, as the zod entry parses it`,
     );
@@ -664,11 +646,11 @@ export function checkProofLedger(resultSchema, zodEntry) {
       "schema result.required: names proofRequirements, so results written before the ledger no longer validate (the field is additive in v1)",
     );
   }
-  const literal = unwrapZod(shape.status)?._def;
+  const literal = shape.status;
   const status = node.properties?.status;
-  if (literal?.typeName !== "ZodLiteral" || status?.const !== literal.value || "enum" in status) {
+  if (literal?.const === undefined || status?.const !== literal.const || "enum" in status) {
     failures.push(
-      `schema result.$defs.proofRequirement.status: ${JSON.stringify(status)} must be exactly the const ${JSON.stringify(literal?.value)} the runtime emits (another status needs a result v2)`,
+      `schema result.$defs.proofRequirement.status: ${JSON.stringify(status)} must be exactly the const ${JSON.stringify(literal?.const)} the runtime emits (another status needs a result v2)`,
     );
   }
   return failures;

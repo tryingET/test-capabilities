@@ -116,8 +116,10 @@ function operationFlags(
   options: readonly Option[],
   support: StaticSupport,
 ): Flag[] {
-  let input: z.ZodTypeAny = CLI_OPERATION_REGISTRY[id].inputSchema;
-  while (input instanceof z.ZodEffects) input = input.innerType();
+  let input: z.ZodType = CLI_OPERATION_REGISTRY[id].inputSchema;
+  while (input instanceof z.ZodPipe) {
+    input = (input.in instanceof z.ZodObject ? input.in : input.out) as z.ZodType;
+  }
   if (!(input instanceof z.ZodObject)) throw new Error(`Unknown option schema for ${id}`);
   const keys = new Set(Object.keys(input.shape));
   const { testOptions, surfExploreOptions } = CAPABILITY_MATRIX.cli;

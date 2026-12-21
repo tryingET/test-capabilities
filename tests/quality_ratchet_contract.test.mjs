@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import * as contractSync from "../scripts/quality/check-contract-sync.mjs";
 import * as structure from "../scripts/quality/check-structure.mjs";
 import * as ratchet from "../scripts/quality/coverage-ratchet.mjs";
@@ -909,14 +910,13 @@ test("contract-sync fails a hand-edited status, a dropped command and a missing 
 });
 
 test("contract-sync compares a published schema node with the zod object the runtime parses with", () => {
-  const zodLike = {
-    _def: {
-      typeName: "ZodObject",
-      unknownKeys: "strict",
-      shape: () => ({ kind: {}, path: {}, digest: {} }),
-    },
-  };
-  const wrapped = { _def: { typeName: "ZodOptional", innerType: zodLike } };
+  const wrapped = z
+    .strictObject({
+      kind: z.string(),
+      path: z.string(),
+      digest: z.string().optional(),
+    })
+    .optional();
 
   assert.deepEqual(
     contractSync.compareSchemaNode(

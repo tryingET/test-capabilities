@@ -61,7 +61,7 @@ export const SurfExploreOperationInputSchema = z.preprocess(
     .object({
       url: z
         .string({
-          required_error: "Surf explore requires --url with a valid URL.",
+          error: "Surf explore requires --url with a valid URL.",
         })
         .url("Surf explore target must be a valid URL."),
       depth: z.string().optional(),

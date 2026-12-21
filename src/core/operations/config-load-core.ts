@@ -3,7 +3,7 @@ import path from "node:path";
 import yaml from "js-yaml";
 import { z } from "zod";
 import type { TestCapabilitiesConfig } from "../config.js";
-import { TestCapabilitiesConfigSchema } from "../config.js";
+import { TestCapabilitiesConfigSchema, YAML_LOAD_OPTIONS } from "../config.js";
 import { FrameworkError } from "../runtime-contract.js";
 
 export function loadConfig(file: string): TestCapabilitiesConfig {
@@ -20,7 +20,7 @@ export function readConfigSnapshot(file: string) {
   }
 
   const configText = fs.readFileSync(configPath, "utf8");
-  const raw = yaml.load(configText) ?? {};
+  const raw = yaml.load(configText, YAML_LOAD_OPTIONS) ?? {};
   const parsed = TestCapabilitiesConfigSchema.parse(raw);
   return { config: parsed, configText };
 }
@@ -53,7 +53,7 @@ export function inspectConfig(file: string): {
       detail = `Invalid YAML in ${file}; check the syntax`;
     } else if (error instanceof z.ZodError) {
       const field = error.issues[0]?.path[0];
-      detail = `Invalid config in ${file}${field ? ` at ${field}` : ""}; check the config schema`;
+      detail = `Invalid config in ${file}${field ? ` at ${String(field)}` : ""}; check the config schema`;
     }
     return { shape: { valid: false, detail } };
   }

@@ -147,7 +147,7 @@ test("loadConfig parses the canonical YAML, tolerates empty YAML, and fails clea
   try {
     mkdirSync(emptyConfigDir, { recursive: true });
     writeFileSync(emptyConfigPath, "\n", "utf8");
-    assert.throws(() => loadConfig(emptyConfigPath), /Required/);
+    assert.throws(() => loadConfig(emptyConfigPath), /expected string, received undefined/);
   } finally {
     try {
       unlinkSync(emptyConfigPath);
