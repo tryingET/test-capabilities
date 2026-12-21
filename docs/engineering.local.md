@@ -82,7 +82,8 @@ The wrapper is also the hang bound of every test run started through it: a `node
 gets `--test-timeout=300000` unless the caller passes its own, and the whole command is ended
 (process group, exit 124) after `TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS` milliseconds (default 30
 minutes). On Node 22 (CI, `.nvmrc`) `--test-timeout` bounds each test file as a whole, not each
-test; on Node 26 it bounds each top-level test (a parent's subtests together) and neither suites
+test; on Node 26 it bounds each test at the top level or directly in a suite (a parent's
+subtests together) and neither suites
 nor files, so there the wall bound is the only bound of a file. Cucumber runs get only the wall
 bound, and `scripts/check-consumer-discovery.mjs` starts one `node --test` without the wrapper.
 Both bounds only turn a hang into a failure; neither decides a product verdict.

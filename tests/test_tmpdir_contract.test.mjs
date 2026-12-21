@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -120,6 +122,14 @@ const gone = (pid) => {
     return error.code === "ESRCH";
   }
 };
+// Preloaded into the wrapper, this refuses every signal to a process group. The command is not a
+// node process, so nothing else is affected.
+const refuseGroupSignal = `const kill = process.kill;
+process.kill = (pid, signal) => {
+  if (pid < 0) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+  return kill.call(process, pid, signal);
+};
+`;
 
 test("Given a command that never ends, When the wall-clock bound passes, Then the wrapper ends its process group, reports the hang and exits 124", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "tc-wall-"));
@@ -165,15 +175,7 @@ test("Given a process group that cannot be signalled, When the wall-clock bound 
   const pidFile = path.join(root, "command.pid");
   // only the wrapper is a node process here, so only its group signal is refused
   const preload = path.join(root, "refuse-group-signal.mjs");
-  writeFileSync(
-    preload,
-    `const kill = process.kill;
-process.kill = (pid, signal) => {
-  if (pid < 0) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
-  return kill.call(process, pid, signal);
-};
-`,
-  );
+  writeFileSync(preload, refuseGroupSignal);
   try {
     const command = 'echo "$$" > "$PID_FILE"; exec sleep 600';
     const result = spawnSync(process.execPath, [wrapper, "/bin/sh", "-c", command], {
@@ -200,6 +202,76 @@ process.kill = (pid, signal) => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// A throw inside a signal handler is an uncaught exception: the wrapper would exit 1, keep its
+// directory and leave the command running (AK11340).
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  test(`Given a process group that cannot be signalled, When the wrapper receives ${name}, Then it reports it, ends the command, removes its directory and exits 128 + the signal`, async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "tc-signal-"));
+    const wrapped = path.join(root, "wrapped");
+    mkdirSync(wrapped);
+    const pidFile = path.join(root, "command.pid");
+    const stderrFile = path.join(root, "stderr");
+    const preload = path.join(root, "refuse-group-signal.mjs");
+    writeFileSync(preload, refuseGroupSignal);
+    // Stderr goes to a file, not a pipe: a command that outlives the wrapper would hold a pipe
+    // open, and the output would not be complete when the wrapper exits.
+    const fd = openSync(stderrFile, "w");
+    const command = 'echo "$$" > "$PID_FILE"; exec sleep 600';
+    const child = spawn(process.execPath, [wrapper, "/bin/sh", "-c", command], {
+      env: {
+        ...process.env,
+        TMPDIR: wrapped,
+        PID_FILE: pidFile,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`,
+      },
+      stdio: ["ignore", "ignore", fd],
+    });
+    closeSync(fd);
+    const exit = once(child, "exit");
+    let exited = false;
+    const settle = () => {
+      exited = true;
+    };
+    exit.then(settle, settle);
+    // The newline shows that the shell finished writing the file.
+    const commandPid = () => {
+      const text = existsSync(pidFile) ? readFileSync(pidFile, "utf8") : "";
+      return text.endsWith("\n") ? Number(text) : 0;
+    };
+    t.after(() => {
+      if (!exited) child.kill("SIGKILL");
+      const pid = commandPid();
+      try {
+        if (pid > 0 && !gone(pid)) process.kill(pid, "SIGKILL");
+      } catch {}
+      rmSync(root, { recursive: true, force: true });
+    });
+    // The wrapper installs its handlers before it starts the command, so the command's pid file
+    // proves that they exist. Wait for that fact, not for a fixed time.
+    while (!commandPid()) {
+      assert.equal(
+        exited,
+        false,
+        `the wrapper ended before the command started\n${readFileSync(stderrFile, "utf8")}`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    child.kill(name);
+    const [code, signal] = await exit;
+    const stderr = readFileSync(stderrFile, "utf8");
+    assert.equal(code, 128 + os.constants.signals[name], `${code}/${signal}\n${stderr}`);
+    assert.match(stderr, /with-test-tmpdir: could not end the process group: kill EPERM/);
+    assert.deepEqual(readdirSync(wrapped), []);
+    // SIGKILL is delivered and the command reaped asynchronously: wait for the fact. The cap is
+    // a miss detector: on Node 22 the runner's own bound ends the file without running t.after.
+    const pid = commandPid();
+    for (let turn = 0; turn < 2000 && !gone(pid); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.ok(gone(pid), `command ${pid} outlived the wrapper`);
+  });
+}
 
 test("Given an unusable wall-clock bound, When the wrapper starts, Then it refuses before running the command", () => {
   for (const value of ["0", "-5", "soon", "1.5"]) {

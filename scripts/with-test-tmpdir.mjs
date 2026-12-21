@@ -11,8 +11,8 @@ if (!command) throw new Error("usage: node scripts/with-test-tmpdir.mjs COMMAND 
 // node:test has no bound of its own: a test that waits for a fact that never comes would hold the
 // gate forever. Pass one unless the caller chose a value. What it bounds depends on the Node
 // version: on Node 22 (CI, .nvmrc) each test FILE as a whole, not each test; on Node 26 each
-// top-level test (a parent's subtests together), neither suites nor files, so there the wall bound
-// below is the only bound of a file. It is a hang detector that reports "test timed out"; it
+// test at the top level or directly in a suite (a parent's subtests together), neither suites nor
+// files, so there the wall bound below is the only bound of a file. It is a hang detector that reports "test timed out"; it
 // never decides a product verdict.
 const TEST_TIMEOUT_MS = 300_000;
 const testFlag = args.indexOf("--test");
@@ -32,25 +32,7 @@ const KILL_GRACE_MS = 5_000;
 const dir = mkdtempSync(path.join(path.resolve(tmpdir()), "tc-"));
 try {
   const group = process.platform !== "win32";
-  const child = spawn(command, args, {
-    env: { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir },
-    stdio: "inherit",
-    detached: group,
-  });
-  // Terminal Ctrl-C reaches us, not the detached test group. Forward it to
-  // the runner AND its workers before removing their shared temporary root.
-  let interrupted;
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.on(signal, () => {
-      interrupted ??= signal;
-      if (!child.pid) return;
-      try {
-        process.kill(group ? -child.pid : child.pid, signal);
-      } catch (error) {
-        if (error.code !== "ESRCH") throw error;
-      }
-    });
-  }
+  let child;
   // Without process groups (Windows) only the direct child is signalled, not its descendants.
   const signalGroup = (signal) => {
     try {
@@ -59,9 +41,10 @@ try {
       if (error.code !== "ESRCH") throw error;
     }
   };
-  // A throw inside a timer callback would be an uncaught exception that skips the finally below
-  // and leaves the directory behind: report it, remove the directory here and end as a hang.
-  const signalGroupOrGiveUp = (signal) => {
+  // A throw inside a timer callback or a signal handler would be an uncaught exception that skips
+  // the finally below and leaves the directory behind: report it, end the direct child, remove
+  // the directory here and exit with the given code (124 marks a hang).
+  const signalGroupOrGiveUp = (signal, exitCode = 124) => {
     try {
       signalGroup(signal);
     } catch (error) {
@@ -72,10 +55,31 @@ try {
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
       } finally {
-        process.exit(124);
+        process.exit(exitCode);
       }
     }
   };
+  // Terminal Ctrl-C reaches us, not the detached test group. Forward it to
+  // the runner AND its workers before removing their shared temporary root.
+  // The handlers exist before the command does: a signal that arrived between the two would
+  // otherwise end this process by default, with the directory and the command left behind.
+  let interrupted;
+  const forward = (signal) => {
+    // the exit code matches the interrupted path at the end of this file
+    if (child?.pid) signalGroupOrGiveUp(signal, 128 + constants.signals[interrupted]);
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(signal, () => {
+      interrupted ??= signal;
+      forward(signal);
+    });
+  }
+  child = spawn(command, args, {
+    env: { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir },
+    stdio: "inherit",
+    detached: group,
+  });
+  if (interrupted) forward(interrupted); // it arrived before there was a command to tell
   let hung = false;
   let grace;
   const wall = setTimeout(() => {
