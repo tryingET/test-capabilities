@@ -397,6 +397,14 @@ for (const [mode, exit, property, expected, receipt = "applied"] of [
   });
 }
 
+// Child-process runs: the frozen clock of fixture(t) does not reach them. They keep the
+// product's real budgets (probe 3000 ms, action duration + 5000 ms, decode 5000 ms) and the
+// script's 5 s wait for its fixture server (AK11338). A late probe fails every row: the clean
+// row by its status, the others by the browser-call count. A late decode or action fails only
+// the clean row; the other rows expect exit 1 and pass. No own deadline: with this fake every
+// wait in the script is bounded. If it hangs anyway, on Node 26 the wall bound of
+// scripts/with-test-tmpdir.mjs ends the process group; on Node 22 the runner bound cancels the
+// file and the script and its fixture server keep running.
 for (const [mode, flags, expected] of [
   ["clean", [], 0],
   ["initial", ["--direct-only"], 1],
@@ -412,7 +420,6 @@ for (const [mode, flags, expected] of [
     const result = spawnSync("bash", [script, "--skip-build", ...flags], {
       env,
       encoding: "utf8",
-      timeout: 20000,
     });
     assert.equal(result.status, expected, result.stdout + result.stderr);
     assert.equal(calls().filter(([command]) => command === "browser").length, flags.length ? 1 : 2);

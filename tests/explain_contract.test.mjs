@@ -7,6 +7,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { checkShape } from "./helpers/check-shape.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
@@ -29,6 +30,12 @@ const savedSchema = schema("saved-result");
 const reportSchema = schema("explain");
 assert.equal(reportSchema.properties.saved.$ref, savedSchema.$id.split("/").at(-1));
 reportSchema.properties.saved = savedSchema;
+
+// The operation call and the capture call bin/test-capabilities makes for `test --capture
+// --json`. A test that makes them in its own process puts the fake helper's budgets on its
+// frozen clock.
+const { VERSION, executeCliOperation } = await importRuntimeModule("index.js");
+const { captureResult } = await importRuntimeModule("core/saved-result.js");
 
 // Even a swallowed side effect is a failure: neither discover nor consult the store.
 const guard = `data:text/javascript,${encodeURIComponent(`
@@ -95,8 +102,40 @@ function fixture(t) {
     assert.equal(status, exit, stdout + stderr);
     return { stdout, stderr };
   }
-  function roundTrip(expected) {
-    const { stdout, stderr } = command(capture, expected === "verified" ? 0 : 1);
+  // The capture run in this process: the same environment settings as the CLI child, and its
+  // two outputs. The exit code, the real streams, the last-result slot and the child's working
+  // directory are not part of it.
+  async function captureInProcess() {
+    const names = [
+      "TEST_CAPABILITIES_BOMBADIL_BIN",
+      "TEST_CAPABILITIES_RECEIPTS_DIR",
+      "TEST_CAPABILITIES_RECEIPTS_EPHEMERAL",
+      "TEST_CAPABILITIES_CDP_ENDPOINT",
+    ];
+    const previous = names.map((name) => process.env[name]);
+    // Registered, and only while this fixture still owns the environment: a body that a bound
+    // ended settles under a later test and must not undo that test's values.
+    const restore = () => {
+      if (process.env.TEST_CAPABILITIES_BOMBADIL_BIN !== binary) return;
+      names.forEach((name, index) => {
+        if (previous[index] === undefined) delete process.env[name];
+        else process.env[name] = previous[index];
+      });
+    };
+    t.after(restore);
+    for (const name of names) process.env[name] = env[name];
+    try {
+      const input = { config, json: true, capture: true };
+      const output = await executeCliOperation({ command: "test" }, input);
+      const { bytes, pins } = captureResult(output, VERSION);
+      return { stdout: bytes, stderr: `${JSON.stringify(pins)}\n` };
+    } finally {
+      restore();
+    }
+  }
+  function roundTrip(expected, produced) {
+    const { stdout, stderr } = produced ?? command(capture, expected === "verified" ? 0 : 1);
+    if (produced) assert.ok(!(stdout + stderr).includes(canary), "leaked private data");
     const doc = JSON.parse(stdout);
     assert.equal(doc.determination?.value, expected, stdout);
     const pins = JSON.parse(stderr);
@@ -124,7 +163,20 @@ function fixture(t) {
     assert.equal(error.code, code);
     assert.equal(error.details.kind, kind);
   }
-  return { dir, env, file, config, tool, binary, write, script, command, roundTrip, refuse };
+  return {
+    dir,
+    env,
+    file,
+    config,
+    tool,
+    binary,
+    write,
+    script,
+    command,
+    captureInProcess,
+    roundTrip,
+    refuse,
+  };
 }
 
 test("capture binds one observed CLI step without payload, paths, agents, stderr or a second call", (t) => {
@@ -176,25 +228,33 @@ test("a policy refusal blocks without target failure; no probe runs", (t) => {
   assert.equal(fs.existsSync(path.join(f.dir, "receipts")), false);
 });
 
-for (const [label, body, mixed, expected, settlement] of [
-  ["silent mutation", "exit 0", false, "indeterminate", "unknown"],
-  ["fault and silent mutation", "exit 0", true, "failed", "unknown"],
+// Rows marked "process" run the suite in this process on a frozen budget clock: explain is the
+// subject, the Bombadil run only arranges the saved result. The banner row is the named CLI smoke
+// for a Bombadil-backed capture. It keeps the product's real budgets: a fake that answers
+// --version after 3000 ms, or acts for longer than the 10 s default, fails it. None of its
+// assertions waits for a budget to expire.
+for (const [label, body, mixed, expected, settlement, via] of [
+  ["silent mutation", "exit 0", false, "indeterminate", "unknown", "process"],
+  ["fault and silent mutation", "exit 0", true, "failed", "unknown", "process"],
   [
     "a banner settles the receipt but proves no target behavior",
     `echo ${canary}`,
     false,
     "unverified",
     "applied",
+    "cli",
   ],
 ]) {
-  test(`${label}: explain leaves receipts and call count unchanged`, (t) => {
+  test(`${label}: explain leaves receipts and call count unchanged`, async (t) => {
+    if (via === "process") freezeBudgets(t); // first: its cleanup runs before the directory goes
     const f = fixture(t);
     f.script("exit 2");
     fs.writeFileSync(f.binary, legacyScript(`#!/bin/sh\necho call >> "$0.log"\n${body}\n`), {
       mode: 0o755,
     });
     f.write(mixed ? { probe: cli, exercise: terminal } : { exercise: terminal });
-    const { report, runId, args, observed } = f.roundTrip(expected);
+    const produced = via === "process" ? await f.captureInProcess() : undefined;
+    const { report, runId, args, observed } = f.roundTrip(expected, produced);
     const folder = path.join(f.dir, "receipts", runId);
     const [name] = fs.readdirSync(folder);
     const receipt = path.join(folder, name);

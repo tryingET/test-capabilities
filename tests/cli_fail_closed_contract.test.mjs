@@ -358,7 +358,9 @@ test("CLI test command accepts URL overrides without certifying a Bombadil timeo
     assert.match(stuck.stdout, /edge=unmeasured overall=unmeasured/);
 
     // The argv is read from a fake that exits as soon as it has written it. Its 30 s budget is
-    // never waited for; it only has to outlast the start of one /bin/sh.
+    // never waited for; it only has to outlast the start of one /bin/sh. Residue (AK11338): the
+    // product's real 3000 ms probe comes first. A fake that answers --version later never gets
+    // the action and leaves no argv file. The timed-out run above passes either way.
     const prompt = given("30s", record);
     const answered = prompt.run();
     assert.equal(

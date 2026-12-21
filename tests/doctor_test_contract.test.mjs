@@ -114,6 +114,11 @@ function fixture(t) {
     else assert.ok(p.nextActions.every((a) => a.code !== "confirm_authorization"));
     return p;
   }
+  // Every `doctor --for test` that needs Bombadil probes this fake from a CLI child, on the
+  // product's real 3000 ms budget (AK11338). The frozen clock of tests/helpers/frozen-budgets.mjs
+  // cannot reach a child. A slower answer reports bombadil_incompatible: a "ready" or "unknown"
+  // expectation then fails. A "blocked" one passes only if its code is still reported, and
+  // duration_invalid of a Bombadil agent is not. Named CLI smoke: 'mixed suite keeps…'.
   function tool(version = "0.8.1") {
     env.TEST_CAPABILITIES_BOMBADIL_BIN = executable(
       "bombadil",

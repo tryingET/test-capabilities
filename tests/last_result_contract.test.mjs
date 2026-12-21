@@ -303,6 +303,10 @@ test("a partial write after execution is a runtime fault; even a complete older 
   assert.equal(read(`${f.tool}.log`), "called\ncalled\n");
 });
 
+// CLI smoke by necessity: the run kills its own process, and this file also runs against the
+// packed bin. It keeps the product's real budgets (AK11338). A fake that answers --version after
+// 3000 ms settles the receipt `failed`, not `unknown`, and its action never runs. Nothing here
+// waits for a budget to expire.
 for (const request of [retain, normal]) {
   test(`interrupted mutating ${request.join(" ")} hides prior success without touching the unknown receipt`, (t) => {
     const f = project(t);
@@ -333,6 +337,8 @@ for (const request of [retain, normal]) {
   });
 }
 
+// Named CLI smoke for a Bombadil-backed --retain-last and explain --last. Same residue as above:
+// a --version answer after 3000 ms saves `failed`, not `indeterminate`.
 test("a completed uncertain effect remains indeterminate and carries the operator stop instruction", (t) => {
   const f = project(t);
   f.configure("terminal-fuzzer");

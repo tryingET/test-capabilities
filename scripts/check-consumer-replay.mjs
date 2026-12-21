@@ -3,6 +3,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+// Packed-consumer smoke: every run is a child process on the product's real budgets (AK11338).
+// The fake must answer --version within 3000 ms and finish the replay within the configured
+// duration. A replay gets no startup allowance and never passes the duration to the binary, so
+// the duration is only the watchdog. No assertion waits for a budget to expire.
 export function checkConsumerReplay({ binPath, tempDir, externalToolEnv }) {
   const origin = "http://127.0.0.1:5182";
   const config = {
@@ -15,7 +19,7 @@ export function checkConsumerReplay({ binPath, tempDir, externalToolEnv }) {
       web: {
         enabled: true,
         type: "bombadil",
-        duration: "2s",
+        duration: "30s",
         bombadil: { reproduceTrace: "input", outputPath: "out" },
       },
     },

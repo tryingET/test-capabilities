@@ -103,7 +103,10 @@ clock with `freezeBudgets(t)` from `tests/helpers/frozen-budgets.mjs`: a helper 
 only when the test advances the clock by exactly that budget, after waiting for a fact the helper
 wrote. Do not sleep, retry or lengthen a budget instead. A test that runs the CLI in a child
 process cannot freeze that clock and keeps the product's real budgets, so it must not assert a
-fact that depends on when a budget expires.
+fact that depends on when a budget expires. Where the CLI is not the subject, a Bombadil-backed
+test arranges the result in its own process (`executeCliOperation`, frozen clock) and keeps the
+CLI for the part under test. A Bombadil-backed test that stays a CLI smoke says so in a comment
+that names the residue: a helper slower than a real budget still fails it (AK11338).
 When checking that an initially empty `TMPDIR` stays empty with npm 12, set
 `NODE_DISABLE_COMPILE_CACHE=1` before launching npm: its own startup cache precedes repo scripts.
 
