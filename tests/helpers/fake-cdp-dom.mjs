@@ -13,8 +13,9 @@
  *   evaluated against it, with the values the actions set laid over it.
  * A frame may carry `noPageWorld` (Runtime.enable reports no default context for it, as for a
  * frame caught mid-navigation). The page may carry `inputFails` (a mouse event type the
- * endpoint answers with an error), and `unpainted` (a window that paints no frames: input sent on
- * the page's session never reaches an out-of-process frame).
+ * endpoint answers with an error), `unpainted` (a window that paints no frames: input sent on
+ * the page's session never reaches an out-of-process frame), and `holdMoveAck` (a mouse move is
+ * acked only when a press arrives; `record.moveAcks` names what released each one).
  * An element may carry: `backendNodeId`, `box` (null: no box), `appearAfterMs`, `movingUntilMs`,
  * `disabled`, `readonly`, `hidden`, `obscured`, `removed`, `options`, `type`, `checked`, `stuck`
  * (a checkbox that ignores clicks), `navigatesTo` (a click moves its frame to that URL),
@@ -40,6 +41,7 @@ export function createFakeDom(page, initialEmit) {
     keys: [],
     dialogs: [],
     input: [],
+    moveAcks: [], // what released each withheld move ack
     worlds: [],
     live: new Map(),
   };
@@ -722,29 +724,22 @@ export function createFakeDom(page, initialEmit) {
           return true;
         }
         // Chromium aligns a move to the next animation frame; a window that paints no frames acks
-        // it only after ~1 s, while a press flushes the queued move at once (measured live)
-        if (params.type === "mouseMoved" && page.moveAckDelayMs) {
+        // it only after ~1 s, while a press flushes the queued move at once (measured live). The
+        // fake withholds the ack until a press: no clock decides the order.
+        if (params.type === "mouseMoved" && page.holdMoveAck) {
           record.input.push({
             type: params.type,
             x: params.x,
             y: params.y,
             session: sessionId ?? "page",
           });
-          const timer = setTimeout(() => {
-            pendingMove = undefined;
-            reply({});
-          }, page.moveAckDelayMs);
-          pendingMove = {
-            flush: () => {
-              clearTimeout(timer);
-              reply({});
-            },
-          };
+          pendingMove = { flush: () => reply({}) };
           return true;
         }
         if (params.type === "mousePressed" && pendingMove) {
           pendingMove.flush();
           pendingMove = undefined;
+          record.moveAcks.push("press");
         }
         if (params.type === "mousePressed") {
           const landed = sessionId

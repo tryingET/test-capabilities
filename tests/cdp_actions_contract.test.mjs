@@ -149,10 +149,20 @@ test("a click is real input at the element's centre, and lands on it", async (t)
 
 test("a click in a window that paints no frames does not wait for the move's ack", async (t) => {
   const { tree, fake, actions } = await open(t);
-  tree.moveAckDelayMs = 800;
-  const started = Date.now();
+  // The page acks the move only once a press arrives. A click that waited for that ack would
+  // never send the press.
+  tree.holdMoveAck = true;
+  const armed = t.mock.method(globalThis, "setTimeout"); // a spy: timers still run
   await actions.click({ selector: "#greet" });
-  assert.ok(Date.now() - started < 400, `the press flushed the move (${Date.now() - started} ms)`);
+  assert.deepEqual(fake.moveAcks, ["press"], "the press, not a wait, released the move's ack");
+  // A click that gave the ack a bounded time before pressing would arm a timer for it. The only
+  // timers of this click are the command timeouts (15 000 ms) and one stability gap (16 ms).
+  // A click that awaited the ack without a bound fails by its command timeout instead.
+  assert.deepEqual(
+    armed.mock.calls.map((call) => call.arguments[1]).filter((ms) => ms !== 15_000),
+    [16],
+    "the click waits on no timer for the move's ack",
+  );
   assert.deepEqual(
     fake.input.map((event) => event.type),
     ["mouseMoved", "mousePressed", "mouseReleased"],

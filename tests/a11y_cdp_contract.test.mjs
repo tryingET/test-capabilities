@@ -121,25 +121,22 @@ test("frames attach recursively as flattened sessions, and every session is deta
   );
 });
 
-test("a page whose tree has no iframe is read without attaching or waiting for frames", async (t) => {
-  // the frame settle cost ~250 ms per read on every page (docs/project/2026-09-27-browser-tooling-bench.md)
+test("a page whose tree has no iframe is read with one command: no frame discovery, no attach", async (t) => {
+  // That the read also waits for nothing is proven on a frozen clock, in the frame wait test below.
   const releases = capture("releases");
   const fake = await startFakeCdp({
     pages: { P1: { url: releases.url, tree: treeFromCapture(releases) } },
   });
   t.after(() => fake.close());
-  const started = performance.now();
   const live = await openA11yLiveView(releases.url, { TEST_CAPABILITIES_CDP_ENDPOINT: fake.url });
-  const elapsed = performance.now() - started;
   const beforeClose = [...fake.methods];
   await live.close();
   assert.ok(live.view.refs.e1, "the tree was read");
   assert.deepEqual(
-    beforeClose.filter((m) => m.startsWith("Target.")),
-    [],
-    "no frame attach was needed",
+    beforeClose,
+    ["Accessibility.getFullAXTree"],
+    "one read, no frame discovery, no attach",
   );
-  assert.ok(elapsed < 200, `read took ${Math.round(elapsed)} ms`);
 
   // a page with an iframe node still waits for, and reads, its out-of-process frames
   const withFrames = await startFakeCdp({
@@ -153,9 +150,9 @@ test("a page whose tree has no iframe is read without attaching or waiting for f
   assert.match(framed.snapshot, /button "Play"/);
 });
 
-test("frames are read as soon as every one has attached; a late one is waited for, a missing one named", async (t) => {
-  // Chromium announces existing frames before setAutoAttach answers (measured live 2026-09-27),
-  // so a fixed settle only cost time: ~507 ms per read of a page with frames.
+test("frames are read once every one has attached; a late one is waited for, a missing one named", async (t) => {
+  // Over a real socket and the real clock: this proves what is read and what is reported. How
+  // long the read waits is proven on a frozen clock, in the next test.
   const open = async (tree) => {
     const fake = await startFakeCdp({ pages: { P1: { url: LOCAL_URL, tree } } });
     t.after(() => fake.close());
@@ -168,25 +165,132 @@ test("frames are read as soon as every one has attached; a late one is waited fo
 
   const prompt = await open(treeFromCapture(LOCAL));
   assert.match(prompt.live.snapshot, /button "Play"/);
-  assert.ok(prompt.elapsed < 150, `read took ${Math.round(prompt.elapsed)} ms`);
 
   const late = treeFromCapture(LOCAL);
   late.frames[0].lateMs = 300;
   const waited = await open(late);
   assert.match(waited.live.snapshot, /button "Play"/, "a frame that attaches late is still read");
-  assert.ok(
-    waited.elapsed >= 300 && waited.elapsed < 700,
-    `read took ${Math.round(waited.elapsed)} ms`,
-  );
+  assert.ok(waited.elapsed >= 300, `read took ${Math.round(waited.elapsed)} ms`);
 
   const missing = treeFromCapture(LOCAL);
   missing.frames[0].neverAttach = true;
   const named = await open(missing);
   assert.match(
     named.live.snapshot,
-    /frame "http:\/\/localhost:18766\/player.html"\n {2}\(unreadable: .*did not attach/,
+    /frame "http:\/\/localhost:18766\/player.html"\n {2}\(unreadable: .*did not attach within 2000 ms/,
   );
-  assert.ok(named.elapsed < 2600, `the wait is bounded: ${Math.round(named.elapsed)} ms`);
+});
+
+/** readAxForest over a hand-written connection: page frame P, one out-of-process frame C. */
+function forestConnection(pageNodes, { attachOnAutoAttach = false } = {}) {
+  const player = treeFromCapture(LOCAL).frames[0];
+  const child = { targetId: "C", parentFrameId: "P", type: "iframe", url: player.url };
+  const sent = [];
+  const connection = {
+    attached: [],
+    sent,
+    attach: () => connection.attached.push({ ...child, sessionId: "player" }),
+    async send(method, _params, sessionId) {
+      sent.push(sessionId ? `${method}@${sessionId}` : method);
+      switch (method) {
+        case "Accessibility.getFullAXTree":
+          return { nodes: sessionId ? player.nodes : pageNodes };
+        case "Page.getFrameTree": {
+          const frame = sessionId ? { id: "C", url: player.url } : { id: "P", url: LOCAL_URL };
+          return { frameTree: { frame } };
+        }
+        case "Target.setAutoAttach":
+          // Chromium announces the frames that exist before this answers.
+          if (!sessionId && attachOnAutoAttach) connection.attach();
+          return {};
+        case "Target.getTargets":
+          return { targetInfos: [child] };
+        default:
+          assert.fail(`unexpected ${method}`);
+      }
+    },
+  };
+  return connection;
+}
+
+test("the frame wait: none without an iframe or with every frame attached, to the attach for a late frame, to the deadline for a missing one", async (t) => {
+  // The connection answers without a socket, so between two timers only microtasks run. The clock
+  // is frozen and moved by hand: the host's speed cannot change the result.
+  // The product's FRAME_POLL_MS and FRAME_WAIT_MS (src/core/a11y-cdp.ts, not exported). The
+  // socket test above ties the 2000 to the product's message.
+  const POLL_MS = 25;
+  const WAIT_MS = 2000;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  // setImmediate stays real: it runs after every microtask that is queued now.
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const step = async () => {
+    t.mock.timers.tick(1);
+    await flush();
+  };
+  const start = async (connection) => {
+    const read = { settled: false, startedAt: Date.now() };
+    read.result = cdp.readAxForest(connection).finally(() => {
+      read.settled = true;
+    });
+    await flush();
+    return read;
+  };
+  /** Steps the clock until the read settles; fails, instead of hanging, past `maxSteps`. */
+  const stepsUntilSettled = async (read, maxSteps) => {
+    let steps = 0;
+    while (!read.settled) {
+      assert.ok(steps < maxSteps, `the read is still pending after ${maxSteps} ms`);
+      await step();
+      steps += 1;
+    }
+    return steps;
+  };
+  const polls = (connection) => connection.sent.filter((m) => m === "Target.getTargets").length;
+  const playRead = (forest) => forest[1].nodes.some((node) => node.name?.value === "Play");
+
+  // No iframe node: one command, and no timer has to fire.
+  const plain = forestConnection(treeFromCapture(capture("releases")).nodes);
+  const plainRead = await start(plain);
+  assert.equal(plainRead.settled, true, "a page without an iframe is read without waiting");
+  assert.deepEqual(plain.sent, ["Accessibility.getFullAXTree"]);
+  assert.equal((await plainRead.result).forest.length, 1);
+
+  // Every frame attached before setAutoAttach answered: no timer has to fire.
+  const prompt = forestConnection(treeFromCapture(LOCAL).nodes, { attachOnAutoAttach: true });
+  const promptRead = await start(prompt);
+  assert.equal(promptRead.settled, true, "attached frames are read without waiting");
+  const promptForest = (await promptRead.result).forest;
+  assert.equal(promptForest.length, 2);
+  assert.ok(playRead(promptForest));
+  assert.equal(polls(prompt), 1, "one discovery, no poll");
+
+  // A frame that attaches after 300 ms: the read polls until then, and ends at the next poll.
+  const late = forestConnection(treeFromCapture(LOCAL).nodes);
+  const lateRead = await start(late);
+  assert.equal(lateRead.settled, false, "an unattached frame is waited for");
+  for (let ms = 0; ms < 300; ms += 1) await step();
+  assert.equal(lateRead.settled, false, "still waiting after 300 ms");
+  assert.equal(polls(late), 1 + 300 / POLL_MS, "one discovery at once, then one per poll");
+  late.attach();
+  await stepsUntilSettled(lateRead, POLL_MS);
+  const lateForest = (await lateRead.result).forest;
+  assert.equal(lateForest.length, 2);
+  assert.ok(playRead(lateForest), "the late frame is read");
+  assert.deepEqual(
+    lateForest.filter((entry) => entry.error),
+    [],
+  );
+
+  // A frame that never attaches: the read gives up at the deadline, and names the frame.
+  const missing = forestConnection(treeFromCapture(LOCAL).nodes);
+  const missingRead = await start(missing);
+  for (let ms = 0; ms < WAIT_MS - 1; ms += 1) await step();
+  assert.equal(missingRead.settled, false, "pending one millisecond short of the frame wait");
+  await stepsUntilSettled(missingRead, 1);
+  assert.equal(Date.now() - missingRead.startedAt, WAIT_MS, "the wait ends at its limit");
+  const missingForest = (await missingRead.result).forest;
+  assert.equal(missingForest.length, 2);
+  assert.match(missingForest[1].error, /did not attach within 2000 ms/);
 });
 
 for (const during of ["Page.getFrameTree", "Target.getTargets"]) {
@@ -358,11 +462,18 @@ test("a command on a closed connection fails at once instead of waiting out its 
   t.after(() => fake.close());
   const [target] = await cdp.listCdpTargets(fake.url);
   const connection = await cdp.CdpConnection.open(target.webSocketDebuggerUrl);
+  const armed = t.mock.method(globalThis, "setTimeout"); // a spy: timers still run
   connection.close();
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  const started = performance.now();
-  await assert.rejects(connection.send("Accessibility.getFullAXTree"), /socket is not open/);
-  assert.ok(performance.now() - started < 1000);
+  const before = armed.mock.callCount();
+  const sent = connection.send("Accessibility.getFullAXTree");
+  // Counted in the same synchronous turn as the send, so the count is exact.
+  const armedBySend = armed.mock.callCount() - before;
+  const outcome = sent.then(
+    () => "answered",
+    (error) => error.message,
+  );
+  assert.equal(armedBySend, 0, "no command timeout was armed, so nothing is waited out");
+  assert.match(await outcome, /socket is not open/);
 });
 
 test("a same-process iframe's controls are in the snapshot, read with its own frame id", async (t) => {

@@ -377,6 +377,10 @@ export async function startFakeCdp({
     get input() {
       return firstDom()?.record.input ?? [];
     },
+    /** what released each move ack the page withheld (`holdMoveAck`) */
+    get moveAcks() {
+      return firstDom()?.record.moveAcks ?? [];
+    },
     get clicks() {
       return firstDom()?.record.clicks ?? [];
     },

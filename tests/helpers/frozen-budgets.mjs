@@ -4,6 +4,8 @@
 // budget by advancing the clock by exactly that budget. Date.now(), AbortSignal.timeout, child
 // I/O and the runner's --test-timeout stay real. Runs in a child process (the CLI under
 // spawnSync) are out of reach. Rule: never sleep, retry or lengthen a budget instead (AK11249).
+// It also serves the CDP close deadline, the same kind of timer in src/core/cdp-close.ts.
+// An in-process fake shares this clock: its own timers freeze too.
 import assert from "node:assert/strict";
 
 const realSetTimeout = globalThis.setTimeout; // captured at import, before any test freezes it

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { CdpConnection } = await importRuntimeModule("core/a11y-cdp.js");
@@ -42,35 +43,40 @@ test(
   },
 );
 
-test(
-  "withheld reply rejects concurrent closes within the dedicated short deadline",
-  { timeout: 5000 },
-  async (t) => {
-    const cdp = await startFakeCdp({ pages: pages(), holdCloseReply: true });
-    t.after(() => cdp.close());
-    const actions = await openCdpActions(URL, env(cdp), { closeTimeoutMs: 80 });
-    const start = performance.now();
-    const first = actions.close();
-    const second = actions.close();
-    const results = Promise.allSettled([first, second]);
-    await cdp.closeResponse.received;
-    for (const outcome of await results) {
-      assert.equal(outcome.status, "rejected");
-      assert.match(outcome.reason.message, /DevTools socket.*close.*80 ms/);
-    }
-    assert.ok(
-      performance.now() - start < 1500,
-      "the fixture deadline, not the native socket timeout",
-    );
-    assert.strictEqual(
-      actions.close(),
-      first,
-      "a failed cleanup is not retried or reported successful",
-    );
-    assert.equal(cdp.closeResponse.replies, 0);
-    assert.equal(cdp.openSockets(), 1, "timeout did not claim forced peer teardown");
-  },
-);
+// The clock is frozen, so only the test can expire the close deadline: the rejection is proven
+// to come from the 80 ms the caller asked for, on a host of any speed.
+test("withheld reply rejects concurrent closes within the dedicated short deadline", async (t) => {
+  const cdp = await startFakeCdp({ pages: pages(), holdCloseReply: true });
+  t.after(() => cdp.close());
+  const actions = await openCdpActions(URL, env(cdp), { closeTimeoutMs: 80 });
+  // Frozen only now: opening the connection runs on the real clock. The fake's close needs no
+  // timer, so it does not matter that its cleanup was registered before the freeze.
+  const clock = freezeBudgets(t);
+  const first = actions.close();
+  const second = actions.close();
+  const results = Promise.allSettled([first, second]);
+  let settled = false;
+  results.then(() => {
+    settled = true;
+  });
+  // The close frame is sent after the deadline is armed, so the deadline is armed by now.
+  await cdp.closeResponse.received;
+  await clock.expire(results, 80);
+  // The rejection needs no further input: one turn of the event loop delivers it.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, true, "the closes settle when the 80 ms deadline expires");
+  for (const outcome of await results) {
+    assert.equal(outcome.status, "rejected");
+    assert.match(outcome.reason.message, /DevTools socket.*close.*80 ms/);
+  }
+  assert.strictEqual(
+    actions.close(),
+    first,
+    "a failed cleanup is not retried or reported successful",
+  );
+  assert.equal(cdp.closeResponse.replies, 0);
+  assert.equal(cdp.openSockets(), 1, "timeout did not claim forced peer teardown");
+});
 
 test(
   "legacy close stays void and creates no unhandled rejecting close waiter",
