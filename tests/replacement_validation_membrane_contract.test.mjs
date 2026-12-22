@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 import * as contractSync from "../scripts/quality/check-contract-sync.mjs";
 import { assertSupportedSchema, schemaErrors } from "./helpers/json-schema-subset.mjs";
@@ -716,4 +717,118 @@ test("T10: contract-sync binds the result ledger node to the zod ledger schema a
       rmSync(root, { recursive: true, force: true });
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// The strictness fence (AK11450): a published closed node must be bound to a zod
+// object that refuses unknown keys, not to one that silently strips them
+// ---------------------------------------------------------------------------
+
+const requestShape = replacementModule.ReplacementValidationRequestSchema.shape;
+const ledgerShape = replacementModule.ReplacementValidationProofRequirementSchema.shape;
+const stripping = (schema) => z.object(schema.shape);
+const artifactRef = requestShape.candidateChangeRef.unwrap();
+
+test("AK11450: Given an unknown key inside any nested request object, When the membrane parses, Then the request is refused and nothing is planned", () => {
+  const cases = [
+    ["target", { target: { repositoryPath: ".", extra: 1 } }],
+    [
+      "candidateChangeRef",
+      { candidateChangeRef: { kind: "dep-surgeon-plan", path: "p", extra: 1 } },
+    ],
+    ["evidenceRefs[0]", { evidenceRefs: [{ kind: "k", path: "p", extra: 1 }] }],
+    [
+      "impactScope",
+      { impactScope: { packageNames: ["chalk"], validationCommands: ["node -v"], extra: 1 } },
+    ],
+  ];
+  for (const [label, overrides] of cases) {
+    const result = createReplacementValidationPlan(validRequest(overrides));
+    assert.equal(result.status, "unsupported", label);
+    assert.equal(result.execution.executed, false, label);
+    assert.deepEqual(result.proofRequirements, [], label);
+    assert.equal(
+      result.diagnostics.some((entry) => entry.code === "replacementValidation.requestInvalid"),
+      true,
+      label,
+    );
+  }
+});
+
+test("AK11450: contract-sync names a request object that stopped refusing unknown keys, at the root and in each nested object", () => {
+  const withKey = (key, schema) => z.strictObject({ ...requestShape, [key]: schema });
+  const drifts = [
+    ["request", z.object(requestShape)],
+    ["request", z.looseObject(requestShape)],
+    ["request.target", withKey("target", stripping(requestShape.target.unwrap()).default({}))],
+    [
+      "request.impactScope",
+      withKey("impactScope", stripping(requestShape.impactScope.unwrap()).optional()),
+    ],
+    [
+      "request.$defs.artifactRef",
+      withKey("evidenceRefs", z.array(stripping(artifactRef)).default([])),
+    ],
+    [
+      "request.$defs.depSurgeonCandidateRef",
+      withKey("candidateChangeRef", stripping(artifactRef).optional()),
+    ],
+  ];
+  for (const [label, request] of drifts) {
+    const failures = contractSync.checkSchemas(repoRoot, {
+      ...replacementModule,
+      ReplacementValidationRequestSchema: request,
+    });
+    assert.deepEqual(
+      failures.filter((failure) => failure.includes("additionalProperties")),
+      [
+        `schema ${label}: additionalProperties false but the zod object is open (the runtime accepts keys the published schema refuses)`,
+      ],
+      label,
+    );
+  }
+});
+
+test("AK11450: contract-sync names a ledger entry that stopped refusing unknown keys or made a key optional", () => {
+  const drifts = [
+    [
+      "a stripping entry",
+      z.object(ledgerShape),
+      /result\.\$defs\.proofRequirement: additionalProperties false but the zod object is open/,
+    ],
+    [
+      "an optional status",
+      z.strictObject({ ...ledgerShape, status: ledgerShape.status.optional() }),
+      /result\.\$defs\.proofRequirement: the zod entry makes status optional/,
+    ],
+  ];
+  for (const [label, entry, expected] of drifts) {
+    const failures = contractSync.checkProofLedger(resultSchema, entry);
+    assert.equal(
+      failures.some((failure) => expected.test(failure)),
+      true,
+      `${label}: ${failures.join(" | ") || "no failure"}`,
+    );
+  }
+});
+
+test("AK11450: the closedness comparison is two-sided and survives a type JSON Schema cannot express", () => {
+  const open = { type: "object", properties: { at: {} } };
+  const closed = { ...open, additionalProperties: false };
+  assert.deepEqual(contractSync.compareSchemaNode("x", open, z.object({ at: z.string() })), []);
+  assert.deepEqual(contractSync.compareSchemaNode("x", open, z.strictObject({ at: z.string() })), [
+    "schema x: additionalProperties open but the zod object is strict (a published schema that accepts more than the runtime does is a false contract)",
+  ]);
+  assert.deepEqual(
+    contractSync.compareSchemaNode("x", closed, z.strictObject({ at: z.date() })),
+    [],
+  );
+  assert.deepEqual(
+    contractSync.compareSchemaNode(
+      "x",
+      closed,
+      z.strictObject({ at: z.string().transform(Number) }),
+    ),
+    [],
+  );
 });

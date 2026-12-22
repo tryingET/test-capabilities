@@ -37,7 +37,10 @@
  * schema stays deliberately stricter about `required` than the accepting zod
  * parser (a producer must send `candidateChangeRef` and `impactScope`; the
  * runtime accepts a request without them). What must never drift is the
- * property set and the closedness, so that is what is compared.
+ * property set and the closedness, so that is what is compared. The projection
+ * is the input side (`io: "input"`): the default output side reports
+ * `additionalProperties: false` for an object that strips unknown keys as well as
+ * for one that refuses them, which would hide a lost `.strict()` (AK11450).
  *
  * Pure functions are exported for `tests/quality_ratchet_contract.test.mjs`; the
  * CLI entry point runs only when this file is the main module.
@@ -251,9 +254,20 @@ export function renderCliHelpDoc(captures) {
   return lines.join("\n");
 }
 
+/**
+ * What a zod schema accepts, as JSON Schema; undefined for anything else. A type
+ * JSON Schema cannot express becomes `{}` instead of an uncaught throw.
+ */
+export function projectZod(schema) {
+  if (!(schema instanceof z.ZodType)) {
+    return undefined;
+  }
+  return z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
+}
+
 /** Converts a Zod v4 schema (or an already-generated JSON Schema node) to its object node. */
 export function zodToJsonSchemaNode(schema) {
-  let node = schema instanceof z.ZodType ? z.toJSONSchema(schema) : schema;
+  let node = projectZod(schema) ?? schema;
   if (node?.type === "array" && node.items && typeof node.items === "object") {
     node = node.items;
   }
@@ -290,7 +304,7 @@ export function compareSchemaNode(label, node, schema) {
   );
   if (json.closed !== zod.closed) {
     failures.push(
-      `schema ${label}: additionalProperties ${json.closed ? "false" : "open"} but the zod object is ${zod.closed ? "strict" : "open"} (a published schema that accepts more than the runtime does is a false contract)`,
+      `schema ${label}: additionalProperties ${json.closed ? "false" : "open"} but the zod object is ${zod.closed ? "strict" : "open"} (${json.closed ? "the runtime accepts keys the published schema refuses" : "a published schema that accepts more than the runtime does is a false contract"})`,
     );
   }
   const phantom = [...json.required].filter((key) => !zod.properties.has(key));
@@ -550,7 +564,7 @@ export function checkSchemas(root, replacement) {
     ),
   );
   const zodRoot = replacement.ReplacementValidationRequestSchema;
-  const generatedRoot = zodRoot instanceof z.ZodType ? z.toJSONSchema(zodRoot) : undefined;
+  const generatedRoot = projectZod(zodRoot);
   const shape = generatedRoot?.type === "object" ? generatedRoot.properties : undefined;
   if (!shape) {
     failures.push(
@@ -617,7 +631,7 @@ export function checkProofLedger(resultSchema, zodEntry) {
     );
     return failures;
   }
-  const generated = zodEntry instanceof z.ZodType ? z.toJSONSchema(zodEntry) : undefined;
+  const generated = projectZod(zodEntry);
   const shape = generated?.type === "object" ? generated.properties : undefined;
   if (!shape) {
     failures.push(
@@ -631,6 +645,12 @@ export function checkProofLedger(resultSchema, zodEntry) {
   if (missing.length > 0) {
     failures.push(
       `schema result.$defs.proofRequirement: required lacks ${missing.join(", ")}, which the zod entry always requires`,
+    );
+  }
+  const optional = Object.keys(shape).filter((key) => !generated.required?.includes(key));
+  if (optional.length > 0) {
+    failures.push(
+      `schema result.$defs.proofRequirement: the zod entry makes ${optional.join(", ")} optional, but v1 emits every key of an entry`,
     );
   }
   const codeDef = shape.code;
