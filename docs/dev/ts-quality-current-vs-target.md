@@ -24,7 +24,7 @@ The central catalog in a sibling `../ts-quality/` checkout, when present, is a d
 - acceptedBy: Holding Owner (owner decision of 2026-10-06, recorded on ts-quality AK6550 evidence 14172)
 - acceptedAt: 2026-10-06
 - packageSource: npm `ts-quality@0.9.0`, pinned exactly as a devDependency (upgraded from 0.7.0 on 2026-12-25, AK10716; operator choice to go 0.7.0 → 0.9.0 directly, superseding the 0.8.0 step AK6956). `scripts/screening/ts-quality-common.sh` resolves `node_modules/.bin/ts-quality` first; `TS_QUALITY_BIN` and the sibling `../ts-quality/dist` fallback are not the accepted source.
-- acceptance of the 0.9.0 results: pending the owner's receiver check; the 0.7.0 table below stays the accepted baseline until then.
+- acceptance of the 0.9.0 results: accepted by the Holding Owner on 2026-12-25 (operator instruction after reviewing the AK10716 closeout). The 0.9.0 `revalidationEvidence` table below is now the accepted baseline; the 0.7.0 `latestEvidence` table is kept as the prior baseline.
 - repoLocalControlPlane: `ts-quality.config.json` (mutations.timeoutMs 60000, because the full runtime suite takes about 30 s), `.ts-quality/invariants.ts`, `.ts-quality/constitution.ts`, `.ts-quality/agents.ts`, `.ts-quality/approvals.json`, `.ts-quality/waivers.json`, `.ts-quality/overrides.json`, `.ts-quality/witnesses/README.md`, `scripts/screening/*`
 - artifactRetentionPolicy: per `.gitignore`, `.ts-quality/runs/`, `latest.json`, `mutation-manifest.json`, `materialized/`, `locks/`, `tmp-mutants/`, `attestations/`, `keys/`, `witnesses/*.json` and `coverage/` stay local and uncommitted; config, control-plane files and the witness README are committed.
 - acceptedSlices: the four live slices below, each with content-bound (0.7.0) execution witnesses.
@@ -37,7 +37,7 @@ The central catalog in a sibling `../ts-quality/` checkout, when present, is a d
 | `operation.quantum.input-envelope.contract` | `tc-quantum-operation-accept-20261006` | pass, 90/100 | 3 killed / 3 | execution-backed |
 | `operation.test.config-override.contract` | `tc-config-overrides-accept-20261006` | pass, 90/100 | 16 killed / 16 | execution-backed |
 
-- revalidationEvidence (2026-12-25, normal checkout, npm 0.9.0, Node 26.15.1, AK10716):
+- revalidationEvidence (2026-12-25, normal checkout, npm 0.9.0, Node 26.15.1, AK10716; accepted 2026-12-25):
 
 | Slice | Run id | Outcome | Mutation | Strata sampled |
 |---|---|---|---|---|
