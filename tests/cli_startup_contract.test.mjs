@@ -65,13 +65,16 @@ test("a run for a person still shows the banner and the spinner", () => {
 });
 
 test("the CLI keeps Node's compile cache in the temp dir, and not when it is turned off", () => {
+  // Node >= 26.15.1 disables the compile cache while V8 coverage is collected (AK11449). The CLI
+  // under test therefore runs without coverage. An empty value is needed: child_process copies
+  // NODE_V8_COVERAGE back into a child env that lacks the key, so deleting it is not enough.
   const cached = run(
     () => ["--version"],
-    (dir) => ({ TMPDIR: dir, NODE_DISABLE_COMPILE_CACHE: undefined }),
+    (dir) => ({ TMPDIR: dir, NODE_DISABLE_COMPILE_CACHE: undefined, NODE_V8_COVERAGE: "" }),
   );
   const off = run(
     () => ["--version"],
-    (dir) => ({ TMPDIR: dir, NODE_DISABLE_COMPILE_CACHE: "1" }),
+    (dir) => ({ TMPDIR: dir, NODE_DISABLE_COMPILE_CACHE: "1", NODE_V8_COVERAGE: "" }),
   );
   try {
     assert.equal(cached.status, 0, cached.stderr);
