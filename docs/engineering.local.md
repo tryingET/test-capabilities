@@ -101,7 +101,10 @@ still tear down behind `finally` alone, and the unconverted files, are tracked i
 A test that runs a fake helper process in its own process freezes the budget
 clock with `freezeBudgets(t)` from `tests/helpers/frozen-budgets.mjs`: a helper budget then expires
 only when the test advances the clock by exactly that budget, after waiting for a fact the helper
-wrote. Do not sleep, retry or lengthen a budget instead. A test that runs the CLI in a child
+wrote. Do not sleep, retry or lengthen a budget instead. A fact that another party establishes
+without a run to watch (a peer socket that closes, a server that sees a request) is awaited with
+`waitForFact` from `tests/helpers/wait-for-fact.mjs`, whose cap counts event-loop turns, not
+elapsed time (AK11343). A test that runs the CLI in a child
 process cannot freeze that clock and keeps the product's real budgets, so it must not assert a
 fact that depends on when a budget expires. Where the CLI is not the subject, a Bombadil-backed
 test arranges the result in its own process (`executeCliOperation`, frozen clock) and keeps the

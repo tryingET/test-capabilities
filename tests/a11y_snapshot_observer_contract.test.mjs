@@ -180,7 +180,7 @@ test("Given a frozen clock, When the same handle captures twice, Then both trees
   const fake = await startFakeCdp({ pages: { OWNED: { url: PAGE_URL, tree } } });
   t.after(() => fake.close());
   const context = observerContext(dir);
-  const clock = t.mock.method(Date, "now", () => 1_700_000_000_000);
+  t.mock.method(Date, "now", () => 1_700_000_000_000);
   const handle = createA11ySnapshotObserver({
     context,
     required: true,
@@ -202,7 +202,6 @@ test("Given a frozen clock, When the same handle captures twice, Then both trees
     assert.equal(observation.snapshot, undefined, "tree text stays out of the observation");
     records.push(record);
   }
-  clock.mock.restore(); // fixture drain deadlines must run on a progressing clock
   assert.equal(await fake.drained(), 0);
   assert.equal(fake.methods.filter((method) => method === "Accessibility.getFullAXTree").length, 2);
   assert.equal(fake.methods.includes("Target.createTarget"), false);

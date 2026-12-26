@@ -338,10 +338,15 @@ test("a host that no longer holds the planned field is plan_stale, and nothing i
 test("a path that reaches two elements when the act runs is refused before input", async () => {
   await withFakes(async ({ cdp, tree, dir, out, config }) => {
     await plan({ url: PAGE, field: FIELDS, out, config });
-    tree.shadowCounts = { "#payhost >>> #card": 2 };
-    const started = Date.now();
+    let looks = 0;
+    tree.shadowCounts = {
+      get "#payhost >>> #card"() {
+        looks += 1;
+        return 2;
+      },
+    };
     await assert.rejects(apply({ plan: out, config }), { code: "action_target_ambiguous" });
-    assert.ok(Date.now() - started < 3000, "an ambiguous path is refused at once, not waited on");
+    assert.equal(looks, 1, "an ambiguous path is refused at the first look, not waited on");
     assert.deepEqual(cdp.values, {});
     const [receipt] = receiptsIn(dir);
     assert.equal(receipt.outcome, "failed");

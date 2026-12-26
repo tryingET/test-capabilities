@@ -17,6 +17,7 @@ import test from "node:test";
 import { startFormFixtureServer } from "./fixtures/form-fixture-server.mjs";
 import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 /**
  * The submit gate (implementation plan S7; submit-gate packet §4, §9 cases (a)-(n)). Everything
@@ -186,17 +187,6 @@ function writeReceipt(dir, { planId, mode, outcome }) {
       2,
     ),
   );
-}
-
-/** Wait for a condition the fixture server observes; the fake does not await its own POST. */
-async function waitFor(condition, timeoutMs = 2000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (condition()) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
 }
 
 /** A plan object without a browser: the runner's surface does not need a page to be examined. */
@@ -920,7 +910,8 @@ test("(g) an allowlisted, confirmed submit clicks exactly one control and the se
         false,
       );
 
-      await waitFor(() => fixture.posts().length === 1);
+      // the fake does not await its own POST: wait until the fixture server has seen it
+      await waitForFact(() => fixture.posts().length >= 1);
       assert.equal(fixture.posts().length, 1, "the server saw a different number of submissions");
       assert.match(fixture.posts()[0].body, /q=surf-cli/);
 

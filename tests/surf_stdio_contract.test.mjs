@@ -8,7 +8,10 @@ import process from "node:process";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { createFakeSurf, withFakeSurfEnv } from "./helpers/fake-surf.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
+import { HANG_BOUND_MS, UNREACHABLE_BUDGET_MS } from "./helpers/hang-bound.mjs";
 import { importRuntimeModule, runtimeModuleUrl } from "./helpers/runtime-dist.mjs";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 /**
  * `surf --stdio` as a session's transport (AK #6221, #6222): when surf's help lists it, every
@@ -240,20 +243,19 @@ test("an idle session keeps nothing alive: a process that never closes it still 
   const script = `
     const { startSurfStdio } = await import(${JSON.stringify(runtimeModuleUrl("core/surf-adapter.js"))});
     const stdio = startSurfStdio({ command: ${JSON.stringify(surf.path)}, baseArgs: [] });
-    // a budget past this test's bound: nothing of it - the wait for ready, the command's own
-    // wait for its answer - may outlast the answer
-    const answer = await stdio.run(["--version"], 20000);
+    // a budget far past this test's hang bound: the process can only end in time when nothing
+    // of it - the wait for ready, the command's own wait for its answer - outlasts the answer
+    const answer = await stdio.run(["--version"], ${UNREACHABLE_BUDGET_MS});
     console.log(answer.raw.stdout.trim());
   `;
   try {
-    const started = Date.now();
     const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
       encoding: "utf-8",
-      timeout: 15_000,
+      timeout: HANG_BOUND_MS,
     });
+    assert.equal(result.error, undefined, "the open session kept its process alive");
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), "surf version 2.18.0");
-    assert.ok(Date.now() - started < 10_000, "it ended without closing the session");
   } finally {
     surf.cleanup();
   }
@@ -264,16 +266,15 @@ test("a session that never started keeps nothing alive either", async () => {
     const { startSurfStdio } = await import(${JSON.stringify(runtimeModuleUrl("core/surf-adapter.js"))});
     const stdio = startSurfStdio({ command: "/nonexistent/surf", baseArgs: [] });
     // its wait for ready would outlast this test's bound: it ends when the session does
-    console.log(JSON.stringify(await stdio.run(["tab.list"], 20000)));
+    console.log(JSON.stringify(await stdio.run(["tab.list"], ${UNREACHABLE_BUDGET_MS})));
   `;
-  const started = Date.now();
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf-8",
-    timeout: 15_000,
+    timeout: HANG_BOUND_MS,
   });
+  assert.equal(result.error, undefined, "a timer of the session outlived it");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), '{"refused":true}');
-  assert.ok(Date.now() - started < 10_000, "nothing of the session outlived it");
 });
 
 test("a session whose tab never opened still ends its surf --stdio process", async () => {
@@ -749,16 +750,16 @@ for (const exit of [0, 2]) {
   });
 }
 
-test("a session is sent one command at a time, each timed from when it was sent", async () => {
+test("a session is sent one command at a time, each timed from when it was sent", async (t) => {
   const { SurfStdio } = await importRuntimeModule("core/surf-stdio.js");
+  const clock = freezeBudgets(t);
   const child = childDouble();
   const stdio = SurfStdio.attach(child);
   const first = stdio.run(["tab.list"], 5000);
   // the session is ready and runs the first when the second is asked for
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(child.sent.length, 1);
+  await clock.until(() => child.sent.length === 1, first);
   const second = stdio.run(["read"], 100);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await new Promise((resolve) => setImmediate(resolve)); // a command sent now would be read by now
   assert.deepEqual(
     child.sent.map((request) => request.argv),
     [["tab.list"]],
@@ -766,10 +767,10 @@ test("a session is sent one command at a time, each timed from when it was sent"
   );
   // the first takes longer than the second's budget and grace: the second was not yet sent,
   // so its time had not started, and nothing is given up
-  await new Promise((resolve) => setTimeout(resolve, 2300));
+  clock.tick(2300);
   child.answer({ id: child.sent[0].id, code: 0, stdout: "one\n", stderr: "" });
   assert.equal((await first).raw.stdout, "one\n");
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await clock.until(() => child.sent.length === 2, second);
   assert.deepEqual(
     child.sent.map((request) => request.argv),
     [["tab.list"], ["read"]],
@@ -794,7 +795,7 @@ for (const [label, end] of [
     const stdio = SurfStdio.attach(child);
     const running = stdio.run(["click", "#pay"], 5000);
     const waiting = stdio.run(["type", "x"], 5000);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.ok(await waitForFact(() => child.sent.length === 1), "the first command was sent");
     end(child);
     const inDoubt = await running;
     assert.equal(inDoubt.raw.exitCode, null, "the running one is in doubt");
@@ -812,7 +813,7 @@ test("what a session wrote before it exited is read before it counts as ended", 
   const child = childDouble();
   const stdio = SurfStdio.attach(child);
   const running = stdio.run(["tab.list"], 5000);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.ok(await waitForFact(() => child.sent.length === 1), "the command was sent");
   // Node may report the exit before the pipe is drained of the last reply
   child.emit("exit", 124, null);
   child.answer({ id: child.sent[0].id, code: null, stdout: "", stderr: "", timedOut: true });
@@ -822,17 +823,17 @@ test("what a session wrote before it exited is read before it counts as ended", 
   assert.equal(answer.raw.signal, undefined);
 });
 
-test("a session whose pipes stay open after it exited is ended within its bound", async () => {
+test("a session whose pipes stay open after it exited is ended within its bound", async (t) => {
   const { SurfStdio } = await importRuntimeModule("core/surf-stdio.js");
+  const clock = freezeBudgets(t);
   const child = childDouble();
   const stdio = SurfStdio.attach(child);
   const running = stdio.run(["tab.list"], 5000);
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  const started = Date.now();
-  child.emit("exit", 137, null);
+  await clock.until(() => child.sent.length === 1, running);
+  child.emit("exit", 137, null); // its pipes never close: only the 2000 ms bound ends the wait
+  await clock.expire(running, 2000);
   const answer = await running;
   assert.equal(answer.raw.signal, "SESSION_EXIT");
-  assert.ok(Date.now() - started < 3000);
 });
 
 test("a session not ready within the first command's budget was sent nothing: it runs as a process", async () => {

@@ -17,6 +17,7 @@ import {
   withFlowFakes as withFakes,
 } from "./helpers/flow-harness.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 /**
  * `surf flow` (AK #6164, slice F1): a closed step language run in the owned tab on one held
@@ -1411,10 +1412,7 @@ test("a dialog the held connection heard before a step runs stops that step", as
   try {
     await holdCdpActions(session, env);
     cdp.openDialog({ type: "alert", message: "Session expires" });
-    const deadline = Date.now() + 2000;
-    while (cdp.dialogs.length === 0 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    await waitForFact(() => cdp.dialogs.length > 0);
     assert.equal(cdp.dialogs.length, 1, "the held connection answered the dialog");
     const payload = {
       step: "look",

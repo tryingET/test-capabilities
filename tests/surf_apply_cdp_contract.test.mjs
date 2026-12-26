@@ -7,7 +7,9 @@ import test from "node:test";
 import { startFakeCdp } from "./helpers/fake-cdp.mjs";
 import { createFakeSurf } from "./helpers/fake-surf.mjs";
 import { ownFixture } from "./helpers/fixture-teardown.mjs";
+import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 /**
  * `surf apply` on a top-document form over the DevTools connection (AK #6157). When the
@@ -560,10 +562,7 @@ test("a bind that held its connection hands a later hold no baseline: its first 
   const read = { command: "js", args: ["1"], frame: "main", effect: "read_only" };
   // the plan's bind: the dialog during its proof is answered and not reported
   const answered = async (count) => {
-    const deadline = Date.now() + 2000;
-    while (cdp.dialogs.length < count && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    await waitForFact(() => cdp.dialogs.length >= count);
     return cdp.dialogs.length;
   };
   assert.deepEqual(await bindsOverCdp(session, env, { hold: true }), { binds: true });
@@ -585,8 +584,10 @@ test("the plan waits for client close completion before surf closes the tab (AK 
   let clientCompleted = false;
   let tabAttempted = false;
   let completion;
+  let clock;
   if (closeAndWait)
     t.mock.method(CdpConnection.prototype, "closeAndWait", function (...args) {
+      clock ??= freezeBudgets(t); // the 1000 ms close deadline cannot expire on a starved host
       completion = closeAndWait.apply(this, args).then(() => {
         clientCompleted = true;
       });
@@ -642,8 +643,12 @@ for (const operation of ["plan", "flow"]) {
   for (const primaryFailure of [false, true]) {
     test(`${operation}: withheld close reply still cleans owned tab${primaryFailure ? " and preserves primary refusal over both cleanup failures" : " and reports timeout"}`, async (t) => {
       const closeAndWait = CdpConnection.prototype.closeAndWait;
+      // The clock freezes when the cleanup starts: the 80 ms socket deadline (shortened for the
+      // fixture only) then expires when the test says so, on a host of any speed.
+      let clock;
       t.mock.method(CdpConnection.prototype, "closeAndWait", function () {
-        return closeAndWait.call(this, 80); // only the fixture's socket deadline is shortened
+        clock ??= freezeBudgets(t);
+        return closeAndWait.call(this, 80);
       });
       let tabAttempted = false;
       const closeTab = SurfSession.prototype.close;
@@ -681,9 +686,10 @@ for (const operation of ["plan", "flow"]) {
               : /DevTools socket did not close within 80 ms/,
           );
           await cdp.closeResponse.received;
-          const frameAt = performance.now();
+          assert.equal(tabAttempted, false, "the tab waits for the socket's cleanup");
+          // pending one millisecond short of the bound; its last millisecond reaches tab cleanup
+          await clock.expire(rejected, 80);
           await rejected;
-          assert.ok(performance.now() - frameAt < 1500, "bounded socket wait reaches tab cleanup");
           assert.equal(tabAttempted, true);
           assert.ok(surf.stdioCalls().some((call) => call[0] === "tab.close"));
           assert.equal(cdp.closeResponse.replies, 0);

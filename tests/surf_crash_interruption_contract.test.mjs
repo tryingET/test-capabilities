@@ -16,6 +16,7 @@ import {
   writeConfig,
 } from "./helpers/flow-harness.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 const { SurfSession } = await importRuntimeModule("core/surf-session.js");
 const { SurfStdio } = await importRuntimeModule("core/surf-stdio.js");
@@ -42,13 +43,6 @@ const PLAN_REQUEST = {
 };
 const commands = (surf) => surf.calls().map((call) => call[0]);
 const reinit = { code: "surf_session_interrupted", message: /new.*session|reinitializ/i };
-
-async function until(predicate) {
-  const deadline = Date.now() + 2000;
-  while (!predicate() && Date.now() < deadline)
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.ok(predicate(), "condition became true within the fixture bound");
-}
 
 // The runtime variables the in-process product reads. withFakes is their only owner: a second
 // owner that restored them when an abandoned body settled wrote a dead fixture's endpoint back
@@ -212,7 +206,7 @@ test("idle unexpected CDP disconnect invalidates tab, target/frame pins and obse
     });
     cdp.disconnectUnexpectedly();
     await cdp.drained();
-    await until(() => session.tab === undefined);
+    assert.ok(await waitForFact(() => session.tab === undefined), "the owned tab was let go");
     await assertTerminal(session, surf, cdp);
     assert.equal(tornDown, 1);
     assert.ok(commands(surf).includes("--stdio:end"), "stdio cleanup still completed");
@@ -797,7 +791,7 @@ test("repair: CDP revocation while stdio refuses fences the unsent CLI fallback"
         assert.equal(first, "refused", "the step settled without a refusal");
         cdp.disconnectUnexpectedly();
         await cdp.drained();
-        await until(() => session.tab === undefined);
+        assert.ok(await waitForFact(() => session.tab === undefined), "the owned tab was let go");
         const sentAtRevocation = commands(surf);
         resume.resolve();
         const { error } = await pending;

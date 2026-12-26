@@ -16,6 +16,7 @@ test("concurrent action closes share the whole cleanup and wait for the peer rep
   const cdp = await startFakeCdp({ pages: pages(), holdCloseReply: true });
   t.after(() => cdp.close());
   const actions = await openCdpActions(URL, env(cdp));
+  freezeBudgets(t); // the default 1000 ms close deadline cannot expire on a starved host
   let completions = 0;
   const first = actions.close();
   const second = actions.close();
@@ -78,12 +79,12 @@ test("legacy close stays void and creates no unhandled rejecting close waiter", 
   const cdp = await startFakeCdp({ pages: pages(), holdCloseReply: true });
   t.after(() => cdp.close());
   const connection = await CdpConnection.open(`${cdp.url.replace("http", "ws")}/devtools/page/P1`);
+  freezeBudgets(t);
   assert.equal(connection.close(), undefined);
   await cdp.closeResponse.received;
   cdp.closeResponse.release();
-  // This is a success/legacy-API check, not a short-deadline timing check.
-  // Use the production completion budget under parallel coverage instrumentation;
-  // the withheld-reply and preparation tests independently enforce the 80 ms bound.
+  // This is a success/legacy-API check, not a deadline check: the clock is frozen, so the
+  // completion budget cannot expire. The withheld-reply and preparation tests enforce the bound.
   await connection.closeAndWait(1000);
   await connection.closeAndWait(1000);
 });
@@ -103,6 +104,7 @@ test("failed action preparation still initiates socket close and caches its orig
       : off;
   });
   const actions = await openCdpActions(URL, env(cdp));
+  freezeBudgets(t); // neither the preparation nor the close deadline can expire
   const first = actions.close();
   const second = actions.close();
   const rejected = Promise.all([
@@ -124,8 +126,11 @@ test("stalled preparation is bounded, closes the socket, and observes its late r
   const preparation = new Promise((_, reject) => {
     rejectPreparation = reject;
   });
+  const clock = freezeBudgets(t);
   const close = cdpCloseOnce(connection, () => preparation, 80);
-  const rejected = assert.rejects(close(), /close preparation.*80 ms/);
+  const closing = close(); // arms the preparation deadline before it returns
+  const rejected = assert.rejects(closing, /close preparation.*80 ms/);
+  await clock.expire(closing, 80);
   await cdp.closeResponse.received;
   await rejected;
   assert.equal(cdp.closeResponse.replies, 1);

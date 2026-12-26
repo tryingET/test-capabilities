@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createFakeDom } from "./fake-cdp-dom.mjs";
+import { waitForFact } from "./wait-for-fact.mjs";
 
 /**
  * A fake Chromium DevTools endpoint on 127.0.0.1:0 for the a11y channel (AK #5915): HTTP
@@ -410,12 +411,9 @@ export async function startFakeCdp({
     },
     openSockets: () => sockets.size,
     socketsOpened: () => opened,
-    /** resolves with the open socket count once it reaches 0, or after `ms` */
-    async drained(ms = 1000) {
-      const deadline = Date.now() + ms;
-      while (sockets.size > 0 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+    /** resolves with the open socket count once it reaches 0; a leak resolves with the leak */
+    async drained() {
+      await waitForFact(() => sockets.size === 0);
       return sockets.size;
     },
     async close() {
