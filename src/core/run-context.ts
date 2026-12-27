@@ -211,7 +211,7 @@ export interface ConfigReceiptsSection {
 
 /**
  * The operations whose world is declared in a config file (operator decision D4, adjudication
- * claim 48), plus `doctor` when given an explicit config. All read
+ * claim 48), plus `doctor` when given an explicit config. The CLI names no file when its default is absent. All read
  * `mutation.allowOrigins`, `receipts.dir` and `surf.submit.*` through the same `--config` lookup.
  */
 const CONFIG_SCOPED_OPERATIONS = new Set([

@@ -4,6 +4,7 @@
  * TEST-CAPABILITIES - Fail-closed testing capability framework
  */
 
+import { existsSync } from "node:fs";
 import module from "node:module";
 import path from "node:path";
 import process from "node:process";
@@ -315,7 +316,11 @@ command("test").action(async (options, parsed) => {
   }
 });
 
-command("surf").action(async (action, options) => {
+command("surf").action(async (action, options, command) => {
+  // An absent default file means "no config"; a file the caller named must exist.
+  if (command.getOptionValueSource("config") === "default" && !existsSync(options.config)) {
+    delete options.config;
+  }
   const shouldPrintJson = Boolean(options.json);
   // `plan` and `apply` keep stdout machine-readable in text mode as well: the plan prints its
   // approval token as the only line on stdout so an operator can copy it (packet §4.1).

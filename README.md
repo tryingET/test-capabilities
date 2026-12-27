@@ -439,9 +439,9 @@ What an existing 0.4.x setup has to change:
 
 | If you | You now get | The fix |
 |---|---|---|
-| rely on a suite whose only sensor is `bombadil` | `unverified` and exit 1: output and exit 0 show an attempt, not a result | add a `cli-tester` or `surf` agent |
+| rely on a suite whose only sensor is `bombadil` or `terminal-fuzzer` | `unverified` and exit 1: output and exit 0 show an attempt, not a result | add a `cli-tester` or `surf` agent |
 | use a Bombadil other than 0.5.0 or 0.8.1 | a refusal before the target is touched | install one of the two |
-| pass a missing or invalid `--config` to `surf plan`, `apply` or `flow` | `config_not_found` or `config_invalid`; earlier the defaults applied silently | correct the path or the file |
+| name a missing or invalid file with `--config` in `surf plan`, `apply` or `flow` | `config_not_found` or `config_invalid`; earlier the defaults applied silently | correct the path or the file |
 | match the text of validation errors | other wording (zod 4) | match `code` and the field path |
 | combine the exported schemas with your own zod 3 schemas | type or runtime errors | move to zod 4 |
 | expand many keys through YAML `<<` merges | `config_invalid` past a cost of 256 per file | write the keys out |

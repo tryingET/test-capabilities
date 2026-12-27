@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -243,6 +244,28 @@ test("AK11451: a config that is not YAML or cannot be read is config_invalid and
       () => loadConfig(broken),
       (error) => !JSON.stringify([error.message, error.details]).includes("canary-7f3a"),
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("AK11451: surf without --config runs on defaults where no default file exists, and refuses a named file that is missing", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tc-surf-default-"));
+  const cli = path.join(import.meta.dirname, "..", "bin", "test-capabilities");
+  const refusal = (...extra) => {
+    const args = ["surf", "plan", "--url", "http://127.0.0.1:9/", "--field", "selector:#a=b"];
+    const run = spawnSync(process.execPath, [cli, ...args, "--out", "p.json", "--json", ...extra], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, TEST_CAPABILITIES_SURF_BIN: path.join(dir, "no-surf") },
+    });
+    return JSON.parse(run.stdout).error;
+  };
+  try {
+    assert.match(refusal().message, /no executable surf CLI/, "past the config, stopped by Surf");
+    assert.equal(refusal("--config", "test-capabilities.yaml").code, "config_not_found");
+    writeFileSync(path.join(dir, "test-capabilities.yaml"), "mutation: [", "utf8");
+    assert.equal(refusal().code, "config_invalid", "a default file that exists is read");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
