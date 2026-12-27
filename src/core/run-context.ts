@@ -25,20 +25,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import yaml from "js-yaml";
 import type { Adapter } from "./adapter.js";
 import { FileReceiptStore } from "./artifacts.js";
 import { bombadilAdapter } from "./bombadil-runtime.js";
 import { cliAdapter } from "./cli-adapter.js";
-import {
-  MutationConfigSchema,
-  ReceiptsConfigSchema,
-  SurfSubmitConfigSchema,
-  YAML_LOAD_OPTIONS,
-} from "./config.js";
+import { MutationConfigSchema, ReceiptsConfigSchema, SurfSubmitConfigSchema } from "./config.js";
 import type { EffectDeclaration, LedgerContext } from "./effects.js";
 import { MutationLedger, resolveEffectDeclaration } from "./effects.js";
-import { type ConfigInspection, inspectConfig } from "./operations/config-load-core.js";
+import {
+  type ConfigInspection,
+  inspectConfig,
+  readConfigYaml,
+} from "./operations/config-load-core.js";
 import type { MutationReceiptEnvelopeCopy, ReceiptStore } from "./receipt-store.js";
 import { surfAdapter } from "./surf-adapter.js";
 
@@ -227,18 +225,12 @@ const CONFIG_SCOPED_OPERATIONS = new Set([
 /**
  * Read `receipts` and `mutation` out of a config file without loading the whole config.
  *
- * A file that is missing or unreadable yields nothing: the operation that needs the config
- * raises its own `config_not_found`/`config_invalid` a moment later, and that message is the
- * useful one. A file that *has* these sections but declares them wrongly still fails here,
- * because a mis-declared interlock must not resolve to a default.
+ * A named file that is missing, unreadable or not YAML fails here, as a mis-declared section
+ * does: `surf plan`, `apply` and `flow` read their config nowhere else, and an interlock whose
+ * declaration cannot be read must not resolve to a default.
  */
 export function readConfigReceiptsSection(configPath: string): ConfigReceiptsSection {
-  let raw: unknown;
-  try {
-    raw = yaml.load(fs.readFileSync(configPath, "utf8"), YAML_LOAD_OPTIONS);
-  } catch {
-    return {};
-  }
+  const { raw } = readConfigYaml(configPath);
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return {};
   }
@@ -445,9 +437,8 @@ export function resolveRunConfig(options: CreateRunContextOptions): RunConfigVie
     options.operationId === "doctor" && configPath ? inspectConfig(configPath) : undefined;
   const scoped = { ...options };
   if (inspection) scoped.config ??= inspection.config ?? {};
-  // A standalone context factory has no prepared request. Even there the policy
-  // sections must come from the same file contents, not three separate reads.
-  if (options.operationId === "test" && configPath) {
+  // The policy sections must come from the same file contents, not three separate reads.
+  if (options.operationId !== "doctor" && configPath) {
     scoped.config ??= readConfigReceiptsSection(configPath);
   }
   const view: RunConfigView = {

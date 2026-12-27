@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -9,7 +9,7 @@ import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
 
 const { TestCapabilitiesConfigSchema, TestCapabilitiesOrchestrator } =
   await importRuntimeModule("index.js");
-const { inspectConfig, loadConfig } = await importRuntimeModule(
+const { inspectConfig, loadConfig, readConfigYaml } = await importRuntimeModule(
   "core/operations/config-load-core.js",
 );
 
@@ -198,22 +198,66 @@ test("agents.<name>.frameProbe: surf only, with a readySelector, under either sp
   );
 });
 
-test("YAML config loader caps merge-key expansion via js-yaml maxTotalMergeKeys", () => {
+/** `count` mappings that merge 15 keys each; js-yaml charges 15 + 1 per merge, so 16 are 256. */
+const merging = (count) =>
+  [
+    "base: &base",
+    ...Array.from({ length: 15 }, (_, i) => `  k${i}: ${i}`),
+    ...Array.from({ length: count }, (_, i) => `m${i}:\n  <<: *base`),
+  ].join("\n");
+
+test("AK11451: a config whose YAML merges expand past 256 keys is refused by line, and one at 256 is read", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "tc-yaml-merge-"));
   try {
-    const baseKeys = Array.from({ length: 16 }, (_, i) => `  k${i}: ${i}`).join("\n");
-    const merges = Array.from({ length: 20 }, (_, i) => `m${i}:\n  <<: *base`).join("\n");
-    const file = path.join(dir, "merge-dos.yaml");
-    writeFileSync(file, `base: &base\n${baseKeys}\n${merges}\n`, "utf8");
-
-    assert.throws(
-      () => loadConfig(file),
-      (error) => error?.name === "YAMLException" && /maxTotalMergeKeys/.test(error.message),
-    );
-    const inspected = inspectConfig(file);
+    const over = path.join(dir, "over.yaml");
+    writeFileSync(over, merging(17), "utf8");
+    assert.throws(() => loadConfig(over), {
+      code: "config_invalid",
+      message: /^Invalid YAML in .*over\.yaml at line \d+, column \d+; .*limit of 256 merged keys/,
+    });
+    const inspected = inspectConfig(over);
     assert.equal(inspected.shape.valid, false);
-    assert.match(inspected.shape.detail, /Invalid YAML/);
+    assert.match(inspected.shape.detail, /Invalid YAML.*256 merged keys/);
+
+    const at = path.join(dir, "at.yaml");
+    writeFileSync(at, merging(16), "utf8");
+    assert.equal(readConfigYaml(at).raw.m15.k14, 14);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("AK11451: a config that is not YAML or cannot be read is config_invalid and its text is not repeated", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tc-yaml-broken-"));
+  try {
+    const broken = path.join(dir, "broken.yaml");
+    writeFileSync(broken, "token: canary-7f3a\nx: [1\n", "utf8");
+    for (const [file, message] of [
+      [broken, /^Invalid YAML in .*broken\.yaml at line \d+, column \d+; check the syntax$/],
+      [dir, /^Cannot read .*check the file and its permissions$/],
+    ]) {
+      assert.throws(() => loadConfig(file), { code: "config_invalid", message });
+      assert.match(inspectConfig(file).shape.detail, message);
+    }
+    assert.throws(
+      () => loadConfig(broken),
+      (error) => !JSON.stringify([error.message, error.details]).includes("canary-7f3a"),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("AK11451: every YAML load in src passes the merge-key cap", () => {
+  const src = path.join(import.meta.dirname, "..", "src");
+  const calls = readdirSync(src, { recursive: true })
+    .filter((name) => name.endsWith(".ts"))
+    .flatMap(
+      (name) => readFileSync(path.join(src, name), "utf8").match(/yaml\.load\([^)]*\)/g) ?? [],
+    );
+  assert.ok(calls.length >= 3, `found ${calls.length} calls`);
+  assert.deepEqual(
+    calls.filter((call) => !call.endsWith(", YAML_LOAD_OPTIONS)")),
+    [],
+  );
 });

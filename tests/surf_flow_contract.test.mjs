@@ -28,6 +28,7 @@ import { waitForFact } from "./helpers/wait-for-fact.mjs";
  */
 const { executeCliOperation } = await importRuntimeModule("core/operations.js");
 const { parseFlow, flowApprovalToken } = await importRuntimeModule("core/flow-file.js");
+const { readFlowFile } = await importRuntimeModule("core/operations/surf-flow-operation.js");
 const { FLOW_GATE } = await importRuntimeModule("core/cdp-flow-acts.js");
 
 const flow = (input) => executeCliOperation({ command: "surf", action: "flow" }, input);
@@ -113,6 +114,43 @@ test("a flow file that is missing, not a regular file, or does not parse is refu
     await assert.rejects(flow({ file: write(flowOf([]), "empty.json"), url: PAGE, config }), {
       code: "unsupported_option",
     });
+    assert.deepEqual(surf.calls(), [], "nothing reached surf");
+  });
+});
+
+test("AK11451: a flow file may merge up to 256 keys and is refused past them", async () => {
+  await withFakes(async ({ surf, config, write }) => {
+    const merged = (steps) =>
+      [
+        "schema_version: 1",
+        `url: ${PAGE}`,
+        "steps:",
+        '  - &a { action: wait, for: { selector: "#a" }, timeout_ms: 5 }',
+        ...Array.from({ length: steps }, () => "  - { <<: *a }"),
+      ].join("\n");
+    assert.equal((await readFlowFile(write(merged(64), "at.yaml"))).steps.length, 65);
+    await assert.rejects(flow({ file: write(merged(65), "over.yaml"), config }), {
+      code: "config_invalid",
+      message: /does not parse at line \d+, column \d+/,
+    });
+    assert.deepEqual(surf.calls(), [], "nothing reached surf");
+  });
+});
+
+test("AK11451: a flow whose config is missing, not YAML or over the merge cap is refused before a tab, never run on defaults", async () => {
+  await withFakes(async ({ surf, dir, write }) => {
+    const file = write(flowOf([{ action: "wait", for: { selector: "#a" } }]), "read.json");
+    const over = [
+      "base: &b { a: 1, b: 2, c: 3, d: 4 }",
+      ...Array.from({ length: 65 }, (_, i) => `m${i}: { <<: *b }`),
+    ].join("\n");
+    for (const [config, code] of [
+      [path.join(dir, "absent.yaml"), "config_not_found"],
+      [write("mutation: [", "broken-config.yaml"), "config_invalid"],
+      [write(over, "over-config.yaml"), "config_invalid"],
+    ]) {
+      await assert.rejects(flow({ file, config }), { code }, config);
+    }
     assert.deepEqual(surf.calls(), [], "nothing reached surf");
   });
 });

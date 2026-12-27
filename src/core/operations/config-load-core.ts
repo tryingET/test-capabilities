@@ -10,7 +10,11 @@ export function loadConfig(file: string): TestCapabilitiesConfig {
   return readConfigSnapshot(file).config;
 }
 
-export function readConfigSnapshot(file: string) {
+/**
+ * Read and parse a config file; every failure carries a registry code. A parser's message, and
+ * even its reason, may quote the file, values included: say what kind and where only.
+ */
+export function readConfigYaml(file: string): { configText: string; raw: unknown } {
   const configPath = path.resolve(file);
 
   if (!fs.existsSync(configPath)) {
@@ -19,8 +23,35 @@ export function readConfigSnapshot(file: string) {
     });
   }
 
-  const configText = fs.readFileSync(configPath, "utf8");
-  const raw = yaml.load(configText, YAML_LOAD_OPTIONS) ?? {};
+  let configText: string;
+  try {
+    configText = fs.readFileSync(configPath, "utf8");
+  } catch {
+    throw new FrameworkError(
+      "config_invalid",
+      `Cannot read ${configPath}; check the file and its permissions`,
+      { path: configPath },
+    );
+  }
+  try {
+    return { configText, raw: yaml.load(configText, YAML_LOAD_OPTIONS) ?? {} };
+  } catch (error) {
+    const { mark, reason } = error as {
+      mark?: { line: number; column: number };
+      reason?: string;
+    };
+    const at = mark ? ` at line ${mark.line + 1}, column ${mark.column + 1}` : "";
+    const fix = reason?.includes("maxTotalMergeKeys")
+      ? `its '<<' merges pass the limit of ${YAML_LOAD_OPTIONS.maxTotalMergeKeys} merged keys, write them out`
+      : "check the syntax";
+    throw new FrameworkError("config_invalid", `Invalid YAML in ${configPath}${at}; ${fix}`, {
+      path: configPath,
+    });
+  }
+}
+
+export function readConfigSnapshot(file: string) {
+  const { configText, raw } = readConfigYaml(file);
   const parsed = TestCapabilitiesConfigSchema.parse(raw);
   return { config: parsed, configText };
 }
@@ -46,11 +77,9 @@ export function inspectConfig(file: string): {
       },
     };
   } catch (error) {
-    let detail = `Cannot read ${file}; check the file and its permissions`;
+    let detail = `Cannot inspect ${file}`;
     if (error instanceof FrameworkError) {
       detail = error.message;
-    } else if (error instanceof Error && error.name === "YAMLException") {
-      detail = `Invalid YAML in ${file}; check the syntax`;
     } else if (error instanceof z.ZodError) {
       const field = error.issues[0]?.path[0];
       detail = `Invalid config in ${file}${field ? ` at ${String(field)}` : ""}; check the config schema`;

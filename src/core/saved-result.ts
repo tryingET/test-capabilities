@@ -191,8 +191,6 @@ export function captureError(error: unknown) {
   ) {
     return rejected(code, "Test request refused; no saved result.");
   }
-  if (error instanceof Error && error.name === "YAMLException")
-    return rejected("config_invalid", "Test configuration refused.");
   return rejected(
     "capture_failed",
     "No complete result; execution may have started.",

@@ -755,6 +755,19 @@ test("AK11450: Given an unknown key inside any nested request object, When the m
   }
 });
 
+test("AK11451: a refused request names each bad field by level, code and path; the validator's words after the path are not the contract", () => {
+  const { diagnostics } = createReplacementValidationPlan(
+    validRequest({ target: { repositoryPath: 7 }, impactScope: { packageNames: [""] } }),
+  );
+  assert.deepEqual(
+    diagnostics.map(({ level, code, message }) => [level, code, message.split(": ")[0]]),
+    [
+      ["error", "replacementValidation.requestInvalid", "target.repositoryPath"],
+      ["error", "replacementValidation.requestInvalid", "impactScope.packageNames.0"],
+    ],
+  );
+});
+
 test("AK11450: contract-sync names a request object that stopped refusing unknown keys, at the root and in each nested object", () => {
   const withKey = (key, schema) => z.strictObject({ ...requestShape, [key]: schema });
   const drifts = [

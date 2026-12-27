@@ -240,7 +240,7 @@ test("the envelope copy carries hashes, codes and counts, never free text", () =
         mode: "submit",
         attempts: 2,
         confirmed: true,
-        secret: "hunter2 with spaces",
+        secret: "hunter2 with spaces", // ubs:ignore -- fake value, its redaction is under test
         fields: [{ id: "q" }, { id: "r" }],
         submit: { text: "Send" },
         nothing: null,
@@ -378,9 +378,13 @@ test("a config file's receipts and mutation sections are read without loading th
   assert.deepEqual(section.receipts, { dir: "./r", ephemeral: true });
   assert.deepEqual(section.mutation, { allowOrigins: ["https://a.example"] });
 
-  assert.deepEqual(readConfigReceiptsSection(path.join(dir, "missing.yaml")), {});
+  assert.throws(() => readConfigReceiptsSection(path.join(dir, "missing.yaml")), {
+    code: "config_not_found",
+  });
   writeFileSync(path.join(dir, "broken.yaml"), "a: [1,\n");
-  assert.deepEqual(readConfigReceiptsSection(path.join(dir, "broken.yaml")), {});
+  assert.throws(() => readConfigReceiptsSection(path.join(dir, "broken.yaml")), {
+    code: "config_invalid",
+  });
   writeFileSync(path.join(dir, "list.yaml"), "- one\n");
   assert.deepEqual(readConfigReceiptsSection(path.join(dir, "list.yaml")), {});
   writeFileSync(path.join(dir, "wrong.yaml"), "receipts:\n  ephemeral: 'yes please'\n");
