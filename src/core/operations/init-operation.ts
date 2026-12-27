@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import yaml from "js-yaml";
 import { z } from "zod";
-import { TestCapabilitiesConfigSchema, YAML_LOAD_OPTIONS } from "../config.js";
+import { TestCapabilitiesConfigSchema } from "../config.js";
 import type { EffectDeclaration } from "../effects.js";
 import type { RunContext } from "../run-context.js";
 import { finalizeEnvelope, mintOperationContext } from "../run-context.js";
+import { loadYaml } from "../yaml.js";
 import type {
   InitOperationInput,
   InitOperationResultEnvelope,
@@ -67,7 +67,7 @@ export function renderInitConfig(target: string): string {
 }
 
 function validateRenderedConfig(configText: string): void {
-  const raw = yaml.load(configText, YAML_LOAD_OPTIONS) ?? {};
+  const raw = loadYaml(configText) ?? {};
   TestCapabilitiesConfigSchema.parse(raw);
 }
 

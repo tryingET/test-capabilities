@@ -411,7 +411,7 @@ try {
   const smokeProgram = `
     import assert from "node:assert/strict";
     import fs from "node:fs";
-    import yaml from "js-yaml";
+    import { load as parseYaml } from "js-yaml";
     import * as packageRoot from "test-capabilities";
     import {
       CLI_OPERATION_REGISTRY,
@@ -450,7 +450,7 @@ try {
     assert.equal(packageRoot.VERSION, ${JSON.stringify(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version)});
 
     const sampleConfigPath = new URL("./node_modules/test-capabilities/test-capabilities.yaml", import.meta.url);
-    const sampleConfig = yaml.load(fs.readFileSync(sampleConfigPath, "utf8"));
+    const sampleConfig = parseYaml(fs.readFileSync(sampleConfigPath, "utf8"));
     const parsedSample = TestCapabilitiesConfigSchema.parse(sampleConfig);
     assert.equal(parsedSample.version, "2.0");
 

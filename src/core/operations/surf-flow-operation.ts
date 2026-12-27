@@ -17,14 +17,12 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import yaml from "js-yaml";
 import { z } from "zod";
 import { writeJsonArtifact } from "../artifacts.js";
 import type { BrowserStep, SessionReply } from "../browser-session.js";
 import { closeCdpAndOwnedTab } from "../cdp-close.js";
 import type { FlowActPayload } from "../cdp-flow-acts.js";
 import { holdCdpActions, releaseCdpActions } from "../cdp-step-transport.js";
-import { YAML_LOAD_OPTIONS } from "../config.js";
 import type { EffectDeclaration } from "../effects.js";
 import { MutationError } from "../effects.js";
 import type { FlowStep, SurfFlow } from "../flow-file.js";
@@ -41,6 +39,7 @@ import { finalizeEnvelope, mintOperationContext } from "../run-context.js";
 import { FrameworkError, isFrameworkError } from "../runtime-contract.js";
 import { parseSurfJsonOutput } from "../surf-runtime.js";
 import { resolveSurfSessionRuntime, SurfSession } from "../surf-session.js";
+import { loadYaml, yamlFix } from "../yaml.js";
 import { assertSupportedSurfFlowOptions } from "./support.js";
 import type { FlowCondition, FlowLook } from "./surf-flow-submit.js";
 import {
@@ -107,14 +106,14 @@ export async function readFlowFile(flowPath: string): Promise<SurfFlow> {
   const text = await fs.readFile(resolved, "utf-8");
   let raw: unknown;
   try {
-    raw = resolved.endsWith(".json") ? JSON.parse(text) : yaml.load(text, YAML_LOAD_OPTIONS);
+    raw = resolved.endsWith(".json") ? JSON.parse(text) : loadYaml(text);
   } catch (error) {
     // a parser's message, and even its reason, may quote the file, values included: say where only
     const { mark } = error as { mark?: { line: number; column: number } };
     const at = mark ? ` at line ${mark.line + 1}, column ${mark.column + 1}` : "";
     throw new FrameworkError(
       "config_invalid",
-      `The flow at ${resolved} does not parse${at}; the parser's words are not repeated here, since they may quote the file. Nothing ran.`,
+      `The flow at ${resolved} does not parse${at}; ${yamlFix(error)}. The parser's words are not repeated here, since they may quote the file. Nothing ran.`,
       { path: resolved },
     );
   }

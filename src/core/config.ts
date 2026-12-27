@@ -10,9 +10,6 @@
 import { z } from "zod";
 import { parseFrameHint } from "./frame-root-cause.js";
 
-/** Conservative DoS cap on YAML `<<` merge key expansion (js-yaml >= 4.3.0). */
-export const YAML_LOAD_OPTIONS = Object.freeze({ maxTotalMergeKeys: 256 });
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

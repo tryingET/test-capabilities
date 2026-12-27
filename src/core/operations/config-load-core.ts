@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
 import { z } from "zod";
 import type { TestCapabilitiesConfig } from "../config.js";
-import { TestCapabilitiesConfigSchema, YAML_LOAD_OPTIONS } from "../config.js";
+import { TestCapabilitiesConfigSchema } from "../config.js";
 import { FrameworkError } from "../runtime-contract.js";
+import { loadYaml, yamlFix } from "../yaml.js";
 
 export function loadConfig(file: string): TestCapabilitiesConfig {
   return readConfigSnapshot(file).config;
@@ -34,19 +34,17 @@ export function readConfigYaml(file: string): { configText: string; raw: unknown
     );
   }
   try {
-    return { configText, raw: yaml.load(configText, YAML_LOAD_OPTIONS) ?? {} };
+    return { configText, raw: loadYaml(configText) ?? {} };
   } catch (error) {
-    const { mark, reason } = error as {
-      mark?: { line: number; column: number };
-      reason?: string;
-    };
+    const { mark } = error as { mark?: { line: number; column: number } };
     const at = mark ? ` at line ${mark.line + 1}, column ${mark.column + 1}` : "";
-    const fix = reason?.includes("maxTotalMergeKeys")
-      ? `its '<<' merges pass the limit of ${YAML_LOAD_OPTIONS.maxTotalMergeKeys} merged keys, write them out`
-      : "check the syntax";
-    throw new FrameworkError("config_invalid", `Invalid YAML in ${configPath}${at}; ${fix}`, {
-      path: configPath,
-    });
+    throw new FrameworkError(
+      "config_invalid",
+      `Invalid YAML in ${configPath}${at}; ${yamlFix(error)}`,
+      {
+        path: configPath,
+      },
+    );
   }
 }
 

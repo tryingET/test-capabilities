@@ -13,7 +13,7 @@ import {
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import yaml from "js-yaml";
+import { load as parseYaml } from "js-yaml";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const scratch = process.env.TMPDIR || path.join(root, ".tmp");
@@ -148,7 +148,7 @@ test("Given pinned npm12 engine requirements, When Node22 is below22.22.2, Then 
 });
 
 test("Given hosted deep CI without the workstation, When strict docs runs, Then the complete pinned canonical provider uses least-privilege access", () => {
-  const ci = yaml.load(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
+  const ci = parseYaml(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
   const steps = ci.jobs.deep.steps;
   const app = steps.find((step) => step.uses?.startsWith("actions/create-github-app-token@"));
   assert.ok(app, "private canonical provider requires explicitly authorized scoped access");
@@ -177,7 +177,7 @@ test("Given hosted deep CI without the workstation, When strict docs runs, Then 
 
 // Native Given/When/Then contracts: each negative changes the causal input only.
 test("Given authorized source-push or artifact-only dispatch qualification, When clean hosted qualification runs, Then exact source and verified bytes are retained without public release effects", () => {
-  const ci = yaml.load(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
+  const ci = parseYaml(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
   assert.ok(ci.on.workflow_dispatch.inputs.lane.options.includes("artifact"));
   assert.deepEqual(ci.on.push.branches, ["main"], "automatic qualification is main-only");
   const job = ci.jobs.artifact;
@@ -220,7 +220,7 @@ test("Given authorized source-push or artifact-only dispatch qualification, When
 });
 
 test("Given a qualification-only local version reference, When source or an existing version conflicts, Then no tag is changed and qualification stops", () => {
-  const ci = yaml.load(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
+  const ci = parseYaml(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
   const step = ci.jobs.artifact?.steps.find(
     (item) => item.name === "Bind exact source and qualification-only local version reference",
   );
@@ -275,7 +275,7 @@ test("Given coverage and adopted-structure histories, When release proof selects
       /STRUCTURE_BASE|structure|ancestor|comparison/,
     );
   }
-  const workflow = yaml.load(
+  const workflow = parseYaml(
     readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8"),
   );
   assert.equal(workflow.jobs["publish-npm"].env.STRUCTURE_BASE, "refs/tags/v0.4.0");
@@ -369,8 +369,8 @@ test("Given hosted workspace receipts, When fixture intent is explicit, Then dur
 });
 
 test("Given publisher/CI source, When parsed natively, Then measured Node, complete history and explicit comparison are enforced", async () => {
-  const publish = yaml.load(readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8"));
-  const ci = yaml.load(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
+  const publish = parseYaml(readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8"));
+  const ci = parseYaml(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
   assert.deepEqual(publish.on, { release: { types: ["published"] } });
   const job = publish.jobs["publish-npm"];
   assert.equal(job.environment.name, "npm-publish");

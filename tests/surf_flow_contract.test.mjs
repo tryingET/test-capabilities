@@ -131,7 +131,7 @@ test("AK11451: a flow file may merge up to 256 keys and is refused past them", a
     assert.equal((await readFlowFile(write(merged(64), "at.yaml"))).steps.length, 65);
     await assert.rejects(flow({ file: write(merged(65), "over.yaml"), config }), {
       code: "config_invalid",
-      message: /does not parse at line \d+, column \d+/,
+      message: /does not parse at line \d+, column \d+; /,
     });
     assert.deepEqual(surf.calls(), [], "nothing reached surf");
   });

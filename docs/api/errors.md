@@ -92,7 +92,7 @@ and `renderErrorLine` so a programmatic caller renders the same two shapes.
 | `unsupported_intelligence` | An `intelligence.*` capability was enabled that is not wired to a runtime |
 | `unsupported_config_section` | A config section (today: `chaos`) was enabled without a runtime |
 | `invalid_route_payload` | A CLI route object reached the kernel without a usable command |
-| `config_invalid` | A config file or CLI input failed its schema (`details.issues` lists path and message), or a config file cannot be read or is not YAML: the message gives line and column and never repeats the file's text. The `<<` merges of one file may cost at most 256, each merge its keys and one more |
+| `config_invalid` | A config file or CLI input failed its schema (`details.issues` lists path and message), or a config file cannot be read or is not YAML: the message gives line and column and never repeats the file's text. The `<<` merges of one file may cost at most 256, each merge its keys and one more. YAML is read as version 1.2: a further line of a `[ ]`, `{ }` or quoted value must stand deeper than the key or list item it belongs to, the closing line included; a date is text; `!!binary`, `!!set` and a list or mapping as a key are refused. Flow files follow the same rules |
 | `config_not_found` | `--config` (or the default path) names a file that does not exist |
 | `page_not_ready` | `surf explore` reached a page state it cannot probe (and no empty marker declared that state acceptable) |
 | `probe_unverified` | A `surf explore` probe produced no verified browser evidence, so no user-flow coverage may be claimed from it |

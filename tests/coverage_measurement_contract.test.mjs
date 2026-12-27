@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
-import yaml from "js-yaml";
+import { load as parseYaml } from "js-yaml";
 import { collectCoverage } from "../scripts/quality/coverage-ratchet.mjs";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
@@ -138,7 +138,7 @@ test("Given inherited compile-cache settings, When the coverage collector launch
 });
 
 test("Given a failed hosted measurement, When CI retains evidence, Then summary and per-function reports remain available without bypassing failure", () => {
-  const ci = yaml.load(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
+  const ci = parseYaml(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
   for (const job of Object.values(ci.jobs)) {
     const upload = job.steps.find((step) => step.name === "Retain coverage measurement evidence");
     assert.ok(upload, "every measured lane retains failure evidence");
