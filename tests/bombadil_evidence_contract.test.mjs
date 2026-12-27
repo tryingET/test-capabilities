@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -231,6 +232,21 @@ test("web: typed trace plus a separate measured sensor can verify", async (t) =>
   assert.equal(actual.observation.status, "passed");
   assert.equal(actual.summary.health, "pass");
   assert.equal(actual.summary.bases.evidence, 2);
+});
+
+test("AK11908: the fake stamps microseconds with GNU and with uutils date, which drops the zeros of %6N", (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "bombadil-date-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    path.join(dir, "date"),
+    '#!/bin/sh\ncase "$1" in +%s%N) echo 1700000000003012345;; *) echo 1700000000301234;; esac\n',
+    { mode: 0o755 },
+  );
+  const file = path.join(dir, "trace.jsonl");
+  spawnSync("/bin/sh", ["-c", writeTrace(legacyTrace(), '"$TRACE_PATH"')], {
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TRACE_PATH: file },
+  });
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).timestamp, 1700000000003012);
 });
 
 test("web: legacy violation has a property diagnosis, never a percentage", async (t) => {

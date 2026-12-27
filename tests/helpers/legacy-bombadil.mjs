@@ -32,7 +32,9 @@ export function legacyTrace({ violation = false, ...overrides } = {}) {
     },
     ...overrides,
   };
-  return JSON.stringify(row).replaceAll('"NOW_US"', "$(date +%s%6N)");
+  // Not %6N: uutils date, which Ubuntu 26.04 ships, drops the leading zeros of a fraction, so in
+  // the first tenth of every second it stamps the future (AK11908).
+  return JSON.stringify(row).replaceAll('"NOW_US"', () => "$(($(date +%s%N) / 1000))");
 }
 
 export function writeTrace(row, destination = '"$TRACE_PATH"') {
