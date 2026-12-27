@@ -13,12 +13,12 @@
   },
   "floors": {
     "22": {
-      "lines": 97.8,
+      "lines": 97.7,
       "branches": 91.7,
       "functions": 98.9
     },
     "26": {
-      "lines": 97.8,
+      "lines": 97.7,
       "branches": 91.7,
       "functions": 98.9
     }
@@ -41,5 +41,22 @@
       "runs": "local: lines 97.98, branches 91.80, functions 99.19; no hosted run on this major, so it takes the floors of 22"
     }
   },
-  "reductions": []
+  "reductions": [
+    {
+      "node_major": "22",
+      "metric": "lines",
+      "from": 97.8,
+      "to": 97.7,
+      "reason": "97.8 was set hours earlier and hosted runs measure 97.81-97.82, a margin of three lines; no coverage was lost",
+      "ref": "AK #11908"
+    },
+    {
+      "node_major": "26",
+      "metric": "lines",
+      "from": 97.8,
+      "to": 97.7,
+      "reason": "97.8 was set hours earlier and hosted runs measure 97.81-97.82, a margin of three lines; no coverage was lost",
+      "ref": "AK #11908"
+    }
+  ]
 }
