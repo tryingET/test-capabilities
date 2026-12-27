@@ -1,0 +1,565 @@
+{
+  "schema": "dep-film/1",
+  "run": "20261227-js-yaml-5.6.1",
+  "title": "Wie oben",
+  "name": "js-yaml",
+  "date": "27.12.2026",
+  "voice": "Ryan",
+  "lang": "de",
+  "sounds_like": {},
+  "from": "4.1.0",
+  "to": "5.6.1",
+  "evidence": [
+    {
+      "id": "kopf",
+      "note": "Titelzeile",
+      "derived": "Titelzeile: 27.12.2026, 4.1.0, 5.6.1",
+      "numbers": ["27.12.2026", "4.1.0", "5.6.1"]
+    },
+    {
+      "id": "bericht",
+      "note": "Bericht",
+      "ref": "Bericht AK11966",
+      "contains": [
+        "Status: ready for operator review, nothing landed",
+        "AK11966",
+        "Five published weaknesses of 4.1.0, three of them high",
+        "4.3.3 had none of them"
+      ],
+      "numbers": ["4.1.0", "4.3.3"],
+      "file": "README.md"
+    },
+    {
+      "id": "upstream",
+      "note": "Upstream",
+      "ref": "Bericht AK11966",
+      "contains": ["340 commits lie between 4.1.0 and 5.6.1 (19.12.2026)", "Own types"],
+      "numbers": ["340", "19.12.2026", "5.6.1", "4.1.0"],
+      "file": "README.md"
+    },
+    {
+      "id": "luecken",
+      "note": "gezaehlt",
+      "ref": "Bericht AK11966",
+      "derived": "Five published weaknesses = 5, davon 3 schwer, 2 mittel; test-capabilities 4.3.3",
+      "numbers": ["5", "3", "2", "4.3.3"]
+    },
+    {
+      "id": "ttl",
+      "note": "Zeitangabe gemessen",
+      "ref": "Bericht AK11966",
+      "contains": ["`cache.ttlMs: 900_000`", "`0b11`"],
+      "numbers": ["900", "000", "0", "11"],
+      "file": "README.md"
+    },
+    {
+      "id": "rund",
+      "note": "gerundet",
+      "ref": "Bericht AK11966",
+      "derived": "212.250 gerundet: über 200.000",
+      "numbers": ["200.000", "212.250"]
+    },
+    {
+      "id": "sci",
+      "note": "Lader der Code-Suche",
+      "ref": "semantic-code-intelligence d51a00ac",
+      "contains": [
+        "CORE_SCHEMA.withTags(keepNumbers(intCoreTag), keepNumbers(floatCoreTag), mergeTag)",
+        "`300_000`, `0b11`"
+      ],
+      "numbers": [],
+      "repo": "~/ai-society/softwareco/owned/semantic-code-intelligence",
+      "rev": "d51a00ac",
+      "path": "src/core/runtime-config.ts"
+    },
+    {
+      "id": "tc",
+      "note": "Lader des Testwerkzeugs",
+      "ref": "test-capabilities 839807d",
+      "contains": [
+        "`0b11` and `+0x1F`",
+        "CORE_SCHEMA.withTags(intTag, mergeTag)",
+        "indent each of its further lines, the last one too, deeper than the key"
+      ],
+      "numbers": ["0", "11", "1"],
+      "repo": "~/ai-society/softwareco/owned/test-capabilities",
+      "rev": "839807d",
+      "path": "src/core/yaml.ts"
+    },
+    {
+      "id": "tctest",
+      "note": "Test der Einrueckung",
+      "ref": "test-capabilities 839807d",
+      "contains": ["\"targets: {\\n  cli: node\\n}\\n\", 3", "at line ${line}, column 1"],
+      "numbers": ["3", "1"],
+      "repo": "~/ai-society/softwareco/owned/test-capabilities",
+      "rev": "839807d",
+      "path": "tests/config_contract.test.mjs"
+    },
+    {
+      "id": "vergleich",
+      "note": "Alt gegen neu",
+      "ref": "Bericht AK11966",
+      "contains": [
+        "212.250 different spellings",
+        "28.677 were numbers, 0 of them lost",
+        "37 give the same value, 1 is refused"
+      ],
+      "numbers": ["212.250", "28.677", "0", "37", "1"],
+      "file": "README.md"
+    },
+    {
+      "id": "proben",
+      "note": "Pruefungen",
+      "ref": "Bericht AK11966",
+      "contains": ["1505 of 1505 tests pass", "1376 of 1377 tests pass"],
+      "numbers": [],
+      "file": "README.md"
+    },
+    {
+      "id": "ideen",
+      "note": "Vorschlaege",
+      "ref": "Bericht AK11966",
+      "contains": [
+        "name file and line of a wrong value",
+        "`maxAliases` as a second limit beside the one of 256 merged keys"
+      ],
+      "numbers": ["256"],
+      "file": "README.md"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "auftakt",
+      "type": "wieoben",
+      "evidence": ["bericht"],
+      "kicker": "Was still passieren kann",
+      "headline": ["„Wie oben“", "*gilt nicht mehr.*"],
+      "beats": [
+        {
+          "say": "In manchen Einstellungen steht ein kurzes Zeichen. Es bedeutet: wie oben."
+        },
+        {
+          "say": "Nach diesem Update gilt es nicht mehr. Der Wert springt um, und niemand meldet es."
+        }
+      ],
+      "data": {
+        "break_on": "1:nicht",
+        "headline_on": ["0:wie", "1:nicht"],
+        "above": {
+          "title": "Vorlage",
+          "name": "Zwischenspeicher",
+          "value": "aus"
+        },
+        "below": {
+          "title": "Server",
+          "says": "wie oben",
+          "code": "<<: *base",
+          "name": "Zwischenspeicher",
+          "lost": "an"
+        }
+      }
+    },
+    {
+      "id": "neu",
+      "type": "neu",
+      "evidence": ["upstream", "bericht"],
+      "kicker": "Was neu ist",
+      "headline": ["Ein Baustein", "*in neuer Fassung*"],
+      "beats": [
+        {
+          "say": "Ein kleiner Baustein liest für zwei unserer Werkzeuge die Einstellungen."
+        },
+        {
+          "say": "Im Dezember kam eine neue Fassung. Dazwischen liegen dreihundertvierzig Änderungen.",
+          "cap": "Im Dezember kam eine neue Fassung. Dazwischen liegen 340 Änderungen."
+        },
+        {
+          "say": "Sie schließt bekannte Schwachstellen."
+        },
+        {
+          "say": "Sie bringt mit, was wir bisher selbst beschreiben mussten."
+        },
+        {
+          "say": "Außerdem ist sie strenger. Das wird gleich wichtig."
+        }
+      ],
+      "data": {
+        "flip_on": "1:neue",
+        "plate_note": "19.12.2026 | 340 Änderungen",
+        "items": [
+          {
+            "on": "2:Schwachstellen",
+            "title": "Schwachstellen geschlossen",
+            "text": "In der alten Fassung bekannt",
+            "tone": "gut",
+            "icon": "fund"
+          },
+          {
+            "on": "3:bringt",
+            "title": "Eigene Typen dabei",
+            "text": "Zwei Zusatzteile fallen weg",
+            "tone": "gut",
+            "icon": "tempo"
+          },
+          {
+            "on": "4:strenger",
+            "title": "Liest strenger",
+            "text": "Manches Alte gilt nicht mehr",
+            "tone": "achtung",
+            "icon": "tuer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "zaun",
+      "type": "luecken",
+      "evidence": ["luecken", "bericht"],
+      "kicker": "Warum es sich lohnt",
+      "headline": ["Fünf Lücken *im Zaun*"],
+      "beats": [
+        {
+          "say": "Unser Suchwerkzeug stand noch auf einer alten Fassung."
+        },
+        {
+          "say": "Dafür sind fünf Schwachstellen veröffentlicht, drei davon schwer."
+        },
+        {
+          "say": "Mit dem Update sind alle fünf zu."
+        }
+      ],
+      "data": {
+        "count": 5,
+        "gap_on": "1:fünf",
+        "fix_on": "2:alle",
+        "note_on": "2:zu",
+        "note": "Das Testwerkzeug stand auf 4.3.3 und war nicht betroffen.",
+        "gaps": [
+          {
+            "title": "mittel",
+            "text": "Vererbung",
+            "tone": "achtung"
+          },
+          {
+            "title": "mittel",
+            "text": "„wie oben“",
+            "tone": "achtung"
+          },
+          {
+            "title": "schwer",
+            "text": "„wie oben“",
+            "tone": "schlecht"
+          },
+          {
+            "title": "schwer",
+            "text": "Liste",
+            "tone": "schlecht"
+          },
+          {
+            "title": "schwer",
+            "text": "„wie oben“",
+            "tone": "schlecht"
+          }
+        ]
+      }
+    },
+    {
+      "id": "faden",
+      "type": "wieoben",
+      "evidence": ["sci", "tc"],
+      "kicker": "Was wir geändert haben",
+      "headline": ["Der Faden", "*hält wieder.*"],
+      "beats": [
+        {
+          "say": "Unsere eigenen Dateien nutzen das Zeichen heute nicht. Andere dürfen es."
+        },
+        {
+          "say": "Darum haben wir es in beiden Werkzeugen wieder eingeschaltet."
+        },
+        {
+          "say": "Verschwindet es noch einmal, schlägt ein Test Alarm."
+        }
+      ],
+      "data": {
+        "mend_on": "1:wieder",
+        "above": {
+          "title": "Vorlage",
+          "name": "Zwischenspeicher",
+          "value": "aus"
+        },
+        "below": {
+          "title": "Server",
+          "says": "wie oben",
+          "code": "<<: *base",
+          "name": "Zwischenspeicher",
+          "lost": "an"
+        },
+        "code_title": "src/core/yaml.ts",
+        "code": ["schema: CORE_SCHEMA", "  .withTags(intTag, mergeTag)"],
+        "code_mark": 1,
+        "alarm_on": "2:Alarm",
+        "alarm": "Test wird rot",
+        "alarm_note": "In beiden Werkzeugen"
+      }
+    },
+    {
+      "id": "zahlen",
+      "type": "karten",
+      "evidence": ["ttl", "sci", "tc"],
+      "kicker": "Fast übersehen",
+      "headline": ["Eine Zahl *wird zu Text*"],
+      "beats": [
+        {
+          "say": "Zwei Prüfer haben gesucht, was uns entgangen ist. Sie wurden fündig."
+        },
+        {
+          "say": "Manche Schreibweisen von Zahlen waren auf einmal nur noch Text."
+        },
+        {
+          "say": "Eine Zeitangabe wäre still auf den Standard gefallen."
+        },
+        {
+          "say": "Jetzt liest jedes Werkzeug sie wieder als Zahl."
+        }
+      ],
+      "data": {
+        "cards": [
+          {
+            "on": "0:Prüfer",
+            "title": "Suchwerkzeug",
+            "text": "Zeitangabe: 900_000",
+            "from": "Zahl",
+            "to": "Text",
+            "to_on": "1:Text",
+            "tone": "achtung",
+            "lines": [
+              {
+                "on": "2:still",
+                "text": "Still auf den Standard gefallen",
+                "open": true
+              },
+              {
+                "on": "3:wieder",
+                "text": "Wieder eine Zahl"
+              }
+            ]
+          },
+          {
+            "on": "0:fündig",
+            "title": "Testwerkzeug",
+            "text": "Binärzahl: 0b11",
+            "from": "Zahl",
+            "to": "Text",
+            "to_on": "1:Text",
+            "tone": "achtung",
+            "lines": [
+              {
+                "on": "1:Zahlen",
+                "text": "Nur seltene Schreibweisen",
+                "open": true
+              },
+              {
+                "on": "3:wieder",
+                "text": "Wieder eine Zahl"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "klammer",
+      "type": "zeilen",
+      "evidence": ["tctest", "tc"],
+      "kicker": "Was strenger bleibt",
+      "headline": ["Die letzte Klammer *rückt ein*"],
+      "beats": [
+        {
+          "say": "Eine Regel ist neu. Die letzte Klammer darf nicht mehr ganz vorne stehen."
+        },
+        {
+          "say": "Unser Testwerkzeug zeigt die Zeile und sagt, was zu tun ist."
+        },
+        {
+          "say": "Ein Leerzeichen genügt."
+        }
+      ],
+      "data": {
+        "file": "test-capabilities.yaml",
+        "lines": ["targets: {", "  cli: node", "}"],
+        "mark": 2,
+        "bad_on": "0:Klammer",
+        "message_on": "1:Zeile",
+        "message_title": "Die Meldung (gekürzt)",
+        "message": [
+          "at line 3, column 1;",
+          "indent each of its further",
+          "lines, the last one too"
+        ],
+        "fix_on": "2:Leerzeichen",
+        "fix": "Ein Leerzeichen davor, und die Datei wird gelesen."
+      }
+    },
+    {
+      "id": "gleich",
+      "type": "vergleich",
+      "evidence": ["vergleich", "kopf", "rund"],
+      "kicker": "Alt gegen neu",
+      "headline": ["Ist alles", "*wie vorher?*"],
+      "beats": [
+        {
+          "say": "Ist alles wie vorher? Wir haben beide Fassungen dieselben Werte lesen lassen."
+        },
+        {
+          "say": "Über zweihunderttausend Schreibweisen. Keine brauchbare Zahl ging verloren.",
+          "cap": "Über 200.000 Schreibweisen. Keine brauchbare Zahl ging verloren."
+        },
+        {
+          "say": "Von unseren Dateien wird eine abgelehnt. Sie gehört zu Grafana, unsere Werkzeuge lesen sie nie."
+        }
+      ],
+      "data": {
+        "total": 37,
+        "rest": 1,
+        "start_on": "0:beide",
+        "rest_on": "2:eine",
+        "figures": [
+          {
+            "on": "1:Schreibweisen",
+            "value": "212.250",
+            "label": "Schreibweisen"
+          },
+          {
+            "on": "1:Zahl",
+            "value": "0",
+            "label": "brauchbare verloren",
+            "tone": "gut"
+          },
+          {
+            "on": "2:Dateien",
+            "value": "37",
+            "label": "Dateien gleich",
+            "tone": "gut"
+          }
+        ],
+        "rest_label": "1 Datei von Grafana"
+      }
+    },
+    {
+      "id": "ideen",
+      "type": "ideen",
+      "evidence": ["ideen"],
+      "kicker": "Noch nicht genutzt",
+      "headline": ["Zwei Gutscheine", "*für später*"],
+      "beats": [
+        {
+          "say": "Zwei Neuerungen nutzen wir noch nicht."
+        },
+        {
+          "say": "Bei einem falschen Wert könnte das Testwerkzeug künftig genau die Zeile zeigen."
+        },
+        {
+          "say": "Und eine Grenze könnte Dateien stoppen, die sich in Verweisen verlieren."
+        }
+      ],
+      "data": {
+        "cards": [
+          {
+            "on": "1:falschen",
+            "picture": "zeile",
+            "title": "Die Zeile zum Fehler",
+            "code": "parseEvents",
+            "text": "Heute steht dort nur der Name des Wertes.",
+            "use": "Mein Vorschlag als Nächstes"
+          },
+          {
+            "on": "2:Grenze",
+            "picture": "grenze",
+            "title": "Grenze für Verweise",
+            "code": "maxAliases",
+            "text": "Heute zählt nur die Grenze von 256 Vorlagenwerten.",
+            "use": "Nicht dringend"
+          }
+        ]
+      }
+    },
+    {
+      "id": "proben",
+      "type": "pruefung",
+      "evidence": ["proben", "bericht"],
+      "kicker": "Was geprüft ist und was nicht",
+      "headline": ["Geprüft?", "*Nicht alles.*"],
+      "beats": [
+        {
+          "say": "Beide Werkzeuge haben ihre eigenen Tests bestanden, in einer abgeschotteten Maschine."
+        },
+        {
+          "say": "Nicht geprüft sind eine installierte Ausgabe und die Erweiterung für den Editor."
+        }
+      ],
+      "data": {
+        "yes_title": "Bestanden",
+        "no_title": "Nicht geprüft",
+        "yes": [
+          {
+            "on": "0:Werkzeuge",
+            "text": "Eigene Tests des Suchwerkzeugs"
+          },
+          {
+            "on": "0:eigenen",
+            "text": "Eigene Tests des Testwerkzeugs"
+          },
+          {
+            "on": "0:bestanden",
+            "text": "Alt gegen neu verglichen"
+          }
+        ],
+        "no": [
+          {
+            "on": "1:installierte",
+            "text": "Installierte Ausgabe"
+          },
+          {
+            "on": "1:Erweiterung",
+            "text": "Erweiterung für den Editor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "du",
+      "type": "entscheidung",
+      "evidence": ["bericht"],
+      "kicker": "Was du entscheidest",
+      "headline": ["Jetzt bist *du dran.*"],
+      "beats": [
+        {
+          "say": "Zwei Dinge liegen jetzt bei dir."
+        },
+        {
+          "say": "Übernehmen: Die Änderungen warten noch neben dem Hauptzweig."
+        },
+        {
+          "say": "Und Hochladen: Bisher liegt alles nur auf diesem Rechner."
+        }
+      ],
+      "data": {
+        "tickets": [
+          {
+            "on": "1:Übernehmen",
+            "title": "Übernehmen",
+            "text": "Fertig, aber noch nicht im Hauptzweig.",
+            "ask": "In beide Projekte übernehmen?"
+          },
+          {
+            "on": "2:Hochladen",
+            "title": "Hochladen",
+            "text": "Alles liegt nur auf diesem Rechner.",
+            "ask": "Freigeben zum Push?"
+          }
+        ]
+      }
+    }
+  ]
+}
