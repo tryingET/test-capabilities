@@ -13,32 +13,32 @@
   },
   "floors": {
     "22": {
-      "lines": 96.57,
-      "branches": 86.57,
-      "functions": 98.44
+      "lines": 97.8,
+      "branches": 91.7,
+      "functions": 98.9
     },
     "26": {
-      "lines": 96.57,
-      "branches": 86.58,
-      "functions": 98.44
+      "lines": 97.8,
+      "branches": 91.7,
+      "functions": 98.9
     }
   },
   "measured": {
     "22": {
-      "commit": "85043e4",
-      "tests": 612,
-      "node": "22.22.2",
+      "commit": "71a5f47",
+      "tests": 1373,
+      "node": "22.23.4",
       "c8": "12.0.0",
-      "measured_at": "2026-09-08",
-      "runs": "raised on the S10 tree with the local node-v22.22.2 toolchain (CI runs Node 22); 1 run: lines 96.57, branches 86.57, functions 98.44 over 708 functions, one more than Node 26 reports"
+      "measured_at": "2026-12-27",
+      "runs": "local: lines 97.97, branches 91.79, functions 99.19. Hosted, run 52068553422 at bd4e688, two jobs on 22.24.0: 97.82, 91.86, 98.92. The floors sit just below the lowest of these, because the hosted runner reaches fewer lines than a workstation; a local --raise alone would break CI"
     },
     "26": {
-      "commit": "85043e4",
-      "tests": 612,
-      "node": "26.8.1",
+      "commit": "71a5f47",
+      "tests": 1373,
+      "node": "26.15.1",
       "c8": "12.0.0",
-      "measured_at": "2026-09-08",
-      "runs": "raised on the S10 tree; 4 runs on Node 26 today measured lines 96.56-96.57, branches 86.57-86.59, functions 98.44 - the branch denominator still drifts by a few in c8's cross-process merge, which is what the 0.05 branch tolerance is for (see the S2 note for the six-run spread that set it)"
+      "measured_at": "2026-12-27",
+      "runs": "local: lines 97.98, branches 91.80, functions 99.19; no hosted run on this major, so it takes the floors of 22"
     }
   },
   "reductions": []
