@@ -184,7 +184,7 @@ test("Given authorized source-push or artifact-only dispatch qualification, When
   assert.ok(job, "independent exact-artifact qualification must exist");
   assert.equal(
     job.env.COVERAGE_BASE,
-    "refs/tags/v0.3.0",
+    "refs/tags/v0.4.0",
     "full release scope cannot be narrowed by dispatch input",
   );
   assert.match(job.if, /workflow_dispatch.*inputs\.lane\s+={2}\s+'artifact'/);
@@ -278,11 +278,8 @@ test("Given coverage and adopted-structure histories, When release proof selects
   const workflow = yaml.load(
     readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8"),
   );
-  assert.equal(
-    workflow.jobs["publish-npm"].env.STRUCTURE_BASE,
-    "30f1a868b6e56e6475fc399e691e9f0d5cdb760f",
-  );
-  assert.equal(workflow.jobs["publish-npm"].env.COVERAGE_BASE, "refs/tags/v0.3.0");
+  assert.equal(workflow.jobs["publish-npm"].env.STRUCTURE_BASE, "refs/tags/v0.4.0");
+  assert.equal(workflow.jobs["publish-npm"].env.COVERAGE_BASE, "refs/tags/v0.4.0");
 });
 
 test("Given release source, When build/test selection is tainted, Then preflight refuses artifact ambiguity", async () => {
@@ -378,7 +375,7 @@ test("Given publisher/CI source, When parsed natively, Then measured Node, compl
   const job = publish.jobs["publish-npm"];
   assert.equal(job.environment.name, "npm-publish");
   assert.equal(job.permissions["id-token"], "write");
-  assert.equal(job.env?.COVERAGE_BASE, "refs/tags/v0.3.0");
+  assert.equal(job.env?.COVERAGE_BASE, "refs/tags/v0.4.0");
   for (const current of [job, ...Object.values(ci.jobs)]) {
     const checkout = current.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
     const setup = current.steps.find((step) => step.uses?.startsWith("actions/setup-node@"));

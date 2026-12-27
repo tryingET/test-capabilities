@@ -11,8 +11,8 @@ type: "reference"
 Use `test-capabilities` to answer a narrow question: **what did this run actually observe?**
 Start with one CLI smoke or one page, not an entire project. Even `--help` on a target runs code.
 
-**Version boundary:** this guide describes local `main` and a tarball packed from the same
-revision. A checkout says `0.5.0` before that version is published. Published npm 0.4.0
+**Version boundary:** this guide describes version `0.5.0`: this checkout, or a package built from
+the same revision. A checkout says `0.5.0` before that version is published. Published npm 0.4.0
 does **not** have all these commands or contracts. Check the trusted artifact's provenance and
 help; stop on mismatch. Don't fetch a replacement with `npx`.
 
@@ -432,6 +432,22 @@ These surfaces fail clearly when enabled or invoked:
 - CLI commands: `predict`, `visualize`, `report`
 - `test` flags: `--autonomous`, `--self-heal`, `--predict`, `--fail-threshold`, `--upload-artifacts`, `--report`
 - surf actions: `assert`, `compare`, `replay`
+
+## Changes in 0.5.0
+
+What an existing 0.4.x setup has to change:
+
+| If you | You now get | The fix |
+|---|---|---|
+| rely on a suite whose only sensor is `bombadil` | `unverified` and exit 1: output and exit 0 show an attempt, not a result | add a `cli-tester` or `surf` agent |
+| use a Bombadil other than 0.5.0 or 0.8.1 | a refusal before the target is touched | install one of the two |
+| pass a missing or invalid `--config` to `surf plan`, `apply` or `flow` | `config_not_found` or `config_invalid`; earlier the defaults applied silently | correct the path or the file |
+| match the text of validation errors | other wording (zod 4) | match `code` and the field path |
+| combine the exported schemas with your own zod 3 schemas | type or runtime errors | move to zod 4 |
+| expand many keys through YAML `<<` merges | `config_invalid` past a cost of 256 per file | write the keys out |
+
+New are `capabilities`, `inspect`, `plan`, `explain`, `witness`, `contrast` and `challenge`, all described above.
+Nothing was removed. Release notes: `docs/releases/2026-12-27-v0.5.0-github-release.md` (checkout only).
 
 ## Changes in 0.4.0 (checkout history, not npm verification)
 

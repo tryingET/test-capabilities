@@ -59,7 +59,7 @@ for preparation, filename/digest pins and supported host policy.
 Run:
 
 ```bash
-COVERAGE_BASE=v0.3.0 STRUCTURE_BASE=30f1a868b6e56e6475fc399e691e9f0d5cdb760f npm run release:check
+COVERAGE_BASE=v0.4.0 STRUCTURE_BASE=v0.4.0 npm run release:check
 npm run docs:list -- --docs . --strict
 ```
 
@@ -68,11 +68,9 @@ For public-only environments without the workspace docs helper, `npm run release
 The publisher's equivalent proof preserves `check` and `truth:gate`, then packs once and
 runs the full consumer script against that exact tarball. It requires `.nvmrc` Node 22
 (at least 22.22.2, matching npm's engine), pinned npm 12.0.2, unchanged measured coverage floors, a clean checkout,
-complete Git history and an explicit strict-ancestor comparison. This release uses
-`COVERAGE_BASE=refs/tags/v0.3.0` for all release changed lines, and
-`STRUCTURE_BASE=30f1a868b6e56e6475fc399e691e9f0d5cdb760f` for the already adopted structure ledger.
-v0.3.0 has neither ratchet file; no invented adoption entry or weakened floor is used to
-force that historical comparison. Both references/SHAs are validated and recorded; the
+complete Git history and an explicit strict-ancestor comparison. This release compares both
+changed-line coverage and the structure ledger with the last published version:
+`COVERAGE_BASE=refs/tags/v0.4.0` and `STRUCTURE_BASE=refs/tags/v0.4.0`. Both references/SHAs are validated and recorded; the
 full current structure limits still apply. Missing/invalid/self-comparisons stop without fallback. Local fixture passes alone do not qualify clean Node 22.
 Artifact-selection/source-map overrides are refused; a supplied package-root selector must
 name the checkout. Hosted consumer fixtures explicitly declare scratch receipt acceptance;

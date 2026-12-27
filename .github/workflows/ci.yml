@@ -24,7 +24,7 @@ on:
       coverage_base:
         description: "Existing strict ancestor used by the coverage ratchet"
         type: string
-        default: refs/tags/v0.3.0
+        default: refs/tags/v0.4.0
 
 permissions:
   contents: read
@@ -32,17 +32,17 @@ permissions:
 # artifact is a non-publishing proof lane. Its version ref exists only in the
 # disposable checkout and is never pushed; no Release/OIDC/npm mutation occurs.
 
-# v0.3.0 predates ratchet files. Preserve its full coverage scope, but compare
-# structure-ledger changes against the qualified adopted budget state.
+# Release-wide comparisons start at the last published version, which carries both the
+# coverage floors and the structure budget. Move them with each release.
 env:
-  STRUCTURE_BASE: 30f1a868b6e56e6475fc399e691e9f0d5cdb760f
+  STRUCTURE_BASE: refs/tags/v0.4.0
 
 jobs:
   artifact:
     if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.lane == 'artifact') }}
     runs-on: ubuntu-latest
     env:
-      COVERAGE_BASE: refs/tags/v0.3.0
+      COVERAGE_BASE: refs/tags/v0.4.0
       QUALIFICATION_SHA: ${{ github.event_name == 'push' && github.sha || inputs.qualification_sha }}
     steps:
       - name: Checkout complete comparison history
@@ -178,7 +178,7 @@ jobs:
 
   deep:
     env:
-      COVERAGE_BASE: ${{ github.event_name == 'schedule' && 'refs/tags/v0.3.0' || inputs.coverage_base }}
+      COVERAGE_BASE: ${{ github.event_name == 'schedule' && 'refs/tags/v0.4.0' || inputs.coverage_base }}
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lane == 'deep') }}
     runs-on: ubuntu-latest
     steps:

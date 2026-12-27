@@ -54,7 +54,7 @@ Before tagging a release, run:
 
 ```bash
 npm run release:intent:check
-COVERAGE_BASE=v0.3.0 STRUCTURE_BASE=30f1a868b6e56e6475fc399e691e9f0d5cdb760f npm run release:check
+COVERAGE_BASE=v0.4.0 STRUCTURE_BASE=v0.4.0 npm run release:check
 npm run docs:list -- --docs . --strict
 ```
 
@@ -62,7 +62,7 @@ For public-only environments without the workspace docs helper, the required pac
 
 ```bash
 npm run release:intent:check
-COVERAGE_BASE=v0.3.0 STRUCTURE_BASE=30f1a868b6e56e6475fc399e691e9f0d5cdb760f npm run release:check
+COVERAGE_BASE=v0.4.0 STRUCTURE_BASE=v0.4.0 npm run release:check
 ```
 
 If package contents, metadata, README, LICENSE, built output, or generated capability surfaces change after this proof, rerun the proof before creating the release.
@@ -78,11 +78,11 @@ distinct retained-artifact proof. Manual dispatch requires Actions-write access:
 ```bash
 SHA=$(git rev-parse HEAD)
 # First obtain explicit authorization for the source push and this exact dispatch.
-gh workflow run ci.yml --ref main -f lane=artifact -f qualification_sha="$SHA" -f coverage_base=refs/tags/v0.3.0
+gh workflow run ci.yml --ref main -f lane=artifact -f qualification_sha="$SHA" -f coverage_base=refs/tags/v0.4.0
 ```
 
 The runner checks both checkout HEAD and GitHub's source SHA against the push SHA or,
-for manual runs, `qualification_sha`. Release-wide coverage is pinned to `refs/tags/v0.3.0`,
+for manual runs, `qualification_sha`. Release-wide coverage is pinned to `refs/tags/v0.4.0`,
 not the dispatch's selectable comparison. It refuses any pre-existing version tag and
 creates a synthetic `v<package-version>` ref
 **only in that disposable checkout** to exercise the publisher's source/tag contract. It
@@ -141,12 +141,11 @@ The prepared release workflow:
    to official full commit SHAs.
 2. Selects `.nvmrc` Node 22 and npm `12.0.2`. Preflight requires measured floors, clean
    source, matching tag/HEAD/GitHub SHA, and an explicit resolvable strict-ancestor
-   `COVERAGE_BASE`. Full release changed-line coverage uses `refs/tags/v0.3.0`.
-   That tag predates ratchet files: the separate structure-ledger comparison uses
-   `STRUCTURE_BASE=30f1a868b6e56e6475fc399e691e9f0d5cdb760f`, the qualified adopted budget state.
-   Both references must resolve to strict ancestors; structure's reference must carry its
-   budget. Current full-tree limits still apply. No fake adoption entry/floor is added.
-   Future releases deliberately update both references, never silently compare to HEAD.
+   `COVERAGE_BASE` and `STRUCTURE_BASE`. Both are `refs/tags/v0.4.0`, the last published
+   version: it carries the coverage floors and the structure budget, so every line changed
+   since then is measured. Current full-tree limits still apply.
+   Preparing the next release moves both references, in `ci.yml`, `publish.yml`, the release
+   contract test and this guide, to the version published before it; never compare to HEAD.
 3. Reads the published Release before expensive proof. Draft, unknown/true `immutable`,
    conflicting tag/prerelease flag, or existing target asset filenames fail closed.
 4. Checks package intent, then `prepare-release-artifact.mjs prepare --output-dir ...`
@@ -178,8 +177,8 @@ The prepared release workflow:
 Package prerelease versions require the GitHub prerelease flag and npm dist-tag `next`;
 normal versions require a non-prerelease Release and `latest`. A disagreement stops before
 publication. Product CI also uses the pinned toolchain and complete history: PR base SHA,
-push before SHA, or an explicit dispatch coverage comparison; scheduled CI uses `v0.3.0`.
-Its distinct structure reference remains the adopted budget state above.
+push before SHA, or an explicit dispatch coverage comparison; scheduled CI uses `v0.4.0`.
+The structure reference is `v0.4.0` in every lane.
 Missing, shallow, unresolved, non-ancestor or self-comparisons fail closed.
 Build/test distribution and source-map overrides are refused; a supplied package-root selector
 must name the same source checkout. Separate ordinary/instrumented/packed proof dimensions
