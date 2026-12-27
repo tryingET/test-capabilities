@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkStart, recipe, reconcile, sha } from "../examples/demo/pair-fixtures.mjs";
 import { checkShape } from "./helpers/check-shape.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 
 const entry = fileURLToPath(new URL("../examples/demo/pairs.mjs", import.meta.url));
 const schema = JSON.parse(
@@ -35,7 +36,7 @@ test("pairs: no implicit, reusable or caller-targeted action", () => {
         cwd,
         encoding: "utf8",
         env: { NODE_DISABLE_COMPILE_CACHE: "1" },
-        timeout: 5000,
+        timeout: HANG_BOUND_MS,
       },
     );
     assert.equal(status, 1, stderr);

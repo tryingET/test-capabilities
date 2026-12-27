@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
 import { deny } from "./helpers/deny-effects.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const { beginBrowserWitness, WITNESS_SCHEMA_VERSION, WITNESS_REPORT_VERSION } =
@@ -77,7 +78,7 @@ function run(cwd, args, expected = 0, json = true) {
     ["--import", deny, cli, "witness", ...args, ...(json ? ["--json"] : [])],
     {
       cwd,
-      timeout: 15000,
+      timeout: HANG_BOUND_MS,
       encoding: "utf8",
       env: runtimeEnv({
         HOME: cwd,

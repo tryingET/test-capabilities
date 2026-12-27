@@ -16,6 +16,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const { inspectProject, INSPECT_SCHEMA_VERSION, discoverCapabilities, executeCliOperation } =
@@ -78,7 +79,7 @@ function fixture(t) {
       {
         cwd,
         encoding: "utf8",
-        timeout: 15000,
+        timeout: HANG_BOUND_MS,
         env: runtimeEnv({
           HOME: cwd,
           PATH: cwd,

@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 // Own only this run's subtree: siblings may belong to another test run or user.
 const [command, ...args] = process.argv.slice(2);
@@ -74,6 +75,27 @@ try {
       forward(signal);
     });
   }
+  // The command can end while processes it started live on: on Node 22 the runner cancels a hung
+  // test file and exits, and the file's child script and fixture server stay (AK11344). Ask what
+  // is left to end, force it after the grace, and keep the command's own exit code. Only the
+  // command's process group is reached, not a descendant that started its own.
+  const endLeftovers = async (exitCode) => {
+    if (!group) return; // the pid is free again: a signal could reach an unrelated process
+    const left = () => {
+      try {
+        process.kill(-child.pid, 0);
+        return true;
+      } catch (error) {
+        return error.code !== "ESRCH";
+      }
+    };
+    if (!left()) return;
+    console.error("with-test-tmpdir: the command left processes behind; ending them");
+    signalGroupOrGiveUp("SIGTERM", exitCode);
+    const deadline = performance.now() + KILL_GRACE_MS;
+    while (left() && performance.now() < deadline) await delay(20);
+    if (left()) signalGroupOrGiveUp("SIGKILL", exitCode);
+  };
   child = spawn(command, args, {
     env: { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir },
     stdio: "inherit",
@@ -90,13 +112,11 @@ try {
   }, wallTimeoutMs);
   const [code, signal] = await once(child, "exit");
   clearTimeout(wall);
-  if (hung) {
-    // the command is gone; its descendants may have ignored SIGTERM and still hold the directory
-    clearTimeout(grace);
-    signalGroupOrGiveUp("SIGKILL");
-  }
+  clearTimeout(grace);
   const reason = interrupted ?? signal;
   process.exitCode = hung ? 124 : reason ? 128 + constants.signals[reason] : code;
+  // Descendants that are still there also still hold the directory removed below.
+  await endLeftovers(process.exitCode);
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }

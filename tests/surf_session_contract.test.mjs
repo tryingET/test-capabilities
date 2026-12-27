@@ -486,12 +486,14 @@ test("a mutating script the framework had to kill is unknown, and the receipt lo
         context: first,
         url: URL_UNDER_TEST,
         idPrefix: "test.session",
-        timeoutMs: 700,
       });
       await session.open();
       await assert.rejects(
         async () =>
-          session.evaluate("document.title = 'tc-hang'", MUTATING_JS, { id: "test.hang" }),
+          session.evaluate("document.title = 'tc-hang'", MUTATING_JS, {
+            id: "test.hang",
+            timeoutMs: 700, // only the step that never answers: opening must not depend on speed
+          }),
         { code: "mutation_outcome_unknown", message: /--supersede-receipt/ },
       );
       await session.close();
@@ -509,7 +511,6 @@ test("a mutating script the framework had to kill is unknown, and the receipt lo
         context: second,
         url: URL_UNDER_TEST,
         idPrefix: "test.session",
-        timeoutMs: 700,
       });
       await rerun.open();
       await assert.rejects(

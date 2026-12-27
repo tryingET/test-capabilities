@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
 import { mixed, sha, specimen } from "./helpers/contrast-fixture.mjs";
 import { deny } from "./helpers/deny-effects.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const cli = fileURLToPath(new URL("../bin/test-capabilities", import.meta.url));
@@ -48,7 +49,7 @@ function inbox(t) {
       {
         cwd,
         encoding: "utf8",
-        timeout: 15000,
+        timeout: HANG_BOUND_MS,
         env: runtimeEnv({
           HOME: cwd,
           PATH: cwd,

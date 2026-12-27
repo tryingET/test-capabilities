@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import childProcess, { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -679,7 +680,7 @@ for (const [label, corrupt] of [
 }
 
 for (const exit of [0, 2]) {
-  test(`repair: sent timeout remains loss when SIGTERM is handled with exit ${exit}`, async () => {
+  test(`repair: sent timeout remains loss when SIGTERM is handled with exit ${exit}`, async (t) => {
     const { runSurfCommand } = await importRuntimeModule("core/surf-adapter.js");
     const { spawnStepSync } = await importRuntimeModule("core/spawn-step.js");
     const { surfTransportLost } = await importRuntimeModule("core/surf-session-interruption.js");
@@ -690,14 +691,30 @@ for (const exit of [0, 2]) {
       source: "surf",
       timeoutMs: 300,
     };
-    const native = spawnSync(input.command, input.args, { encoding: "utf8", timeout: 300 });
-    assert.equal(native.error?.code, "ETIMEDOUT");
-    assert.equal(native.status, exit, "SIGTERM handler actually ran");
-    assert.equal(native.signal, null);
-    const raw = spawnStepSync(input);
-    assert.equal(raw.exitCode, null, "handled timeout is not a complete answer");
-    assert.equal(raw.timedOut, true);
-    assert.equal(raw.spawnFailure, undefined);
+    const incomplete = (raw) => {
+      assert.equal(raw.exitCode, null, "handled timeout is not a complete answer");
+      assert.equal(raw.timedOut, true);
+      assert.equal(raw.spawnFailure, undefined);
+    };
+    // A real timeout. On a starved host it can come before the child has its handler, so whether
+    // the handler ran is not asserted here; what Node returns when it did is given below.
+    incomplete(spawnStepSync(input));
+    const handled = {
+      pid: 1,
+      status: exit,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      output: [null, "", ""],
+      error: Object.assign(new Error("spawnSync node ETIMEDOUT"), { code: "ETIMEDOUT" }),
+    };
+    const answered = t.mock.method(childProcess, "spawnSync", () => handled);
+    syncBuiltinESMExports();
+    t.after(() => {
+      answered.mock.restore();
+      syncBuiltinESMExports();
+    });
+    incomplete(spawnStepSync(input));
     for (const effect of ["read_only", "mutating"]) {
       const result = runSurfCommand({ command: input.command, baseArgs: input.args }, [], {
         effect,
@@ -708,6 +725,7 @@ for (const exit of [0, 2]) {
       assert.equal(surfTransportLost(result), true);
       if (effect === "mutating") assert.equal(result.outcome.basis, "indeterminate");
     }
+    assert.equal(answered.mock.callCount(), 3, "every verdict above is about the handled timeout");
   });
 }
 
@@ -727,9 +745,12 @@ for (const exit of [0, 2]) {
       command: process.execPath,
       args: ["-e", script],
       source: "surf",
-      timeoutMs: 5000,
+      timeoutMs: HANG_BOUND_MS, // the buffer ends it, on a host of any speed
     };
-    const native = spawnSync(input.command, input.args, { encoding: "utf8", timeout: 5000 });
+    const native = spawnSync(input.command, input.args, {
+      encoding: "utf8",
+      timeout: HANG_BOUND_MS,
+    });
     assert.equal(native.error?.code, "ENOBUFS", "actual buffer overflow, not timeout");
     assert.equal(native.status, exit, "SIGTERM handler actually ran");
     assert.equal(native.signal, null);

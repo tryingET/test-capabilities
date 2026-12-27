@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
 
 const {
@@ -42,7 +43,7 @@ function run(args, expected = 0, cwd, preload) {
     {
       cwd,
       encoding: "utf8",
-      timeout: 15000,
+      timeout: HANG_BOUND_MS,
       env: runtimeEnv(
         cwd ? { HOME: cwd, PATH: cwd, TMPDIR: cwd, NODE_DISABLE_COMPILE_CACHE: undefined } : {},
       ),

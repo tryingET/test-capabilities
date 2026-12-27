@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { runtimeEnv, runtimeModuleUrl } from "./helpers/runtime-dist.mjs";
 
 const bin = fileURLToPath(new URL("../bin/test-capabilities", import.meta.url));
@@ -83,7 +84,7 @@ function fixture(t) {
       cwd,
       env,
       encoding: "utf8",
-      timeout: 15000,
+      timeout: HANG_BOUND_MS,
     });
     assert.ifError(result.error);
     assert.equal(result.status, exit, `${result.stderr} ${result.stdout.slice(-1600)}`);

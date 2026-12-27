@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 // Exercise the real test script in a tiny package: the probe is a test which
 // deliberately never removes its directory. Keep harness state outside TMPDIR.
@@ -113,7 +114,6 @@ for (const [given, forwarded] of [
   });
 }
 
-// /bin/sh, not node, starts the idle tree: it has to exist before the 300 ms bound passes.
 const gone = (pid) => {
   try {
     process.kill(pid, 0);
@@ -131,11 +131,30 @@ process.kill = (pid, signal) => {
 };
 `;
 
+// Preloaded into the wrapper: its 300 ms bound expires as soon as PID_FILE has content.
+const boundAfterStart = `import { readFileSync } from "node:fs";
+const set = globalThis.setTimeout;
+const started = () => {
+  try {
+    return readFileSync(process.env.PID_FILE, "utf8").endsWith("\\n");
+  } catch {
+    return false;
+  }
+};
+globalThis.setTimeout = (fn, ms, ...rest) => {
+  const bound = () => (started() ? fn() : set(bound, 5));
+  return ms === 300 ? set(bound, 5) : set(fn, ms, ...rest);
+};
+`;
+
 test("Given a command that never ends, When the wall-clock bound passes, Then the wrapper ends its process group, reports the hang and exits 124", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "tc-wall-"));
   const wrapped = path.join(root, "wrapped");
   mkdirSync(wrapped);
   const pidFile = path.join(root, "grandchild.pid"); // outside the directory the wrapper removes
+  // the wrapper's 300 ms bound passes only once the grandchild runs, on a host of any speed
+  const preload = path.join(root, "bound-after-start.mjs");
+  writeFileSync(preload, boundAfterStart);
   let pid;
   try {
     // the command and a grandchild both idle; the grandchild survives a signal to the command
@@ -147,6 +166,7 @@ test("Given a command that never ends, When the wall-clock bound passes, Then th
         ...process.env,
         TMPDIR: wrapped,
         PID_FILE: pidFile,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`,
         TEST_CAPABILITIES_TEST_WALL_TIMEOUT_MS: "300",
       },
       timeout: 30_000, // a surviving grandchild is a failure here, not a hang
@@ -270,6 +290,49 @@ for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     assert.ok(gone(pid), `command ${pid} outlived the wrapper`);
+  });
+}
+
+// The command itself ends here; what it started does not. Output goes to files: a survivor would
+// hold a pipe open and turn the failure into a hang (AK11344).
+for (const [name, trap, exit] of [
+  ["ends on request", "", 0],
+  ["ends on request, after a failed command", "", 7],
+  ["ignores SIGTERM", "trap '' TERM; ", 7],
+]) {
+  test(`Given a command that exits ${exit} and leaves a process that ${name}, When the wrapper ends, Then that process is gone, its directory is removed and the exit code is the command's`, async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "tc-left-"));
+    const wrapped = path.join(root, "wrapped");
+    mkdirSync(wrapped);
+    const pidFile = path.join(root, "leftover.pid");
+    const stderrFile = path.join(root, "stderr");
+    const leftover = () => {
+      const text = existsSync(pidFile) ? readFileSync(pidFile, "utf8") : "";
+      return text.endsWith("\n") ? Number(text) : 0;
+    };
+    t.after(() => {
+      const pid = leftover();
+      if (pid > 0 && !gone(pid)) process.kill(pid, "SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    });
+    // the leftover writes its own pid after its trap is set, and the command waits for that
+    const tree = `sh -c '${trap.replaceAll("'", `'\\''`)}echo "$$" > "$PID_FILE"; while :; do sleep 1; done' &
+      while [ ! -s "$PID_FILE" ]; do sleep 0.01; done; exit ${exit}`;
+    const fd = openSync(stderrFile, "w");
+    const child = spawn(process.execPath, [wrapper, "/bin/sh", "-c", tree], {
+      env: { ...process.env, TMPDIR: wrapped, PID_FILE: pidFile },
+      stdio: ["ignore", "ignore", fd],
+    });
+    closeSync(fd);
+    const [code, signal] = await once(child, "exit");
+    const stderr = readFileSync(stderrFile, "utf8");
+    assert.equal(code, exit, `${code}/${signal}\n${stderr}`);
+    assert.match(stderr, /with-test-tmpdir: the command left processes behind; ending them/);
+    assert.deepEqual(readdirSync(wrapped), []);
+    const pid = leftover();
+    assert.ok(pid > 0, "the leftover never ran");
+    // SIGKILL is delivered and the process reaped asynchronously: wait for the fact
+    assert.ok(await waitForFact(() => gone(pid)), `process ${pid} outlived the wrapper`);
   });
 }
 
