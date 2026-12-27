@@ -104,7 +104,8 @@ only when the test advances the clock by exactly that budget, after waiting for 
 wrote. Do not sleep, retry or lengthen a budget instead. A fact that another party establishes
 without a run to watch (a peer socket that closes, a server that sees a request) is awaited with
 `waitForFact` from `tests/helpers/wait-for-fact.mjs`, whose cap counts event-loop turns, not
-elapsed time (AK11343). A test that runs the CLI in a child
+elapsed time (AK11343). A CLI child that runs a Bombadil fake starts with `UNHURRIED_CLI` from
+`tests/helpers/unhurried-cli.mjs` unless an expiring budget is its subject (AK11850). A test that runs the CLI in a child
 process cannot freeze that clock and keeps the product's real budgets, so it must not assert a
 fact that depends on when a budget expires. Where the CLI is not the subject, a Bombadil-backed
 test arranges the result in its own process (`executeCliOperation`, frozen clock) and keeps the

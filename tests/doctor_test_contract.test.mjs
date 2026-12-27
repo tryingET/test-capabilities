@@ -7,7 +7,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkShape } from "./helpers/check-shape.mjs";
 import { createFakeSurf } from "./helpers/fake-surf.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { runtimeEnv, runtimeModuleUrl } from "./helpers/runtime-dist.mjs";
+import { UNHURRIED_CLI } from "./helpers/unhurried-cli.mjs";
 
 const bin = fileURLToPath(new URL("../bin/test-capabilities", import.meta.url));
 const schema = JSON.parse(
@@ -65,11 +67,11 @@ function fixture(t) {
     fs.writeFileSync(file("suite.yaml"), JSON.stringify(config));
   }
   function run(args, expected) {
-    const child = spawnSync(process.execPath, ["--import", guard, ...args], {
+    const child = spawnSync(process.execPath, [...UNHURRIED_CLI, "--import", guard, ...args], {
       cwd,
       env,
       encoding: "utf8",
-      timeout: 15000,
+      timeout: HANG_BOUND_MS,
     });
     assert.ifError(child.error);
     assert.equal(
@@ -114,11 +116,9 @@ function fixture(t) {
     else assert.ok(p.nextActions.every((a) => a.code !== "confirm_authorization"));
     return p;
   }
-  // Every `doctor --for test` that needs Bombadil probes this fake from a CLI child, on the
-  // product's real 3000 ms budget (AK11338). The frozen clock of tests/helpers/frozen-budgets.mjs
-  // cannot reach a child. A slower answer reports bombadil_incompatible: a "ready" or "unknown"
-  // expectation then fails. A "blocked" one passes only if its code is still reported, and
-  // duration_invalid of a Bombadil agent is not. Named CLI smoke: 'mixed suite keeps…'.
+  // Every `doctor --for test` that needs Bombadil probes this fake from a CLI child. The probe's
+  // budget cannot expire there (tests/helpers/unhurried-cli.mjs), so a late answer is still read
+  // and never reported as bombadil_incompatible. Named CLI smoke: 'mixed suite keeps…'.
   function tool(version = "0.8.1") {
     env.TEST_CAPABILITIES_BOMBADIL_BIN = executable(
       "bombadil",

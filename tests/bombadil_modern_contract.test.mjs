@@ -15,6 +15,7 @@ import process from "node:process";
 import test from "node:test";
 import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
 import { importRuntimeModule } from "./helpers/runtime-dist.mjs";
+import { UNHURRIED_NODE_OPTIONS } from "./helpers/unhurried-cli.mjs";
 
 const runtime = await importRuntimeModule("core/bombadil-runtime.js");
 const { executeDoctorOperation, executeTestOperation } =
@@ -397,14 +398,11 @@ for (const [mode, exit, property, expected, receipt = "applied"] of [
   });
 }
 
-// Child-process runs: the frozen clock of fixture(t) does not reach them. They keep the
-// product's real budgets (probe 3000 ms, action duration + 5000 ms, decode 5000 ms) and the
-// script's 5 s wait for its fixture server (AK11338). A late probe fails every row: the clean
-// row by its status, the others by the browser-call count. A late decode or action fails only
-// the clean row; the other rows expect exit 1 and pass. No own deadline: with this fake every
-// wait in the script is bounded. If it hangs anyway, on Node 26 the wall bound of
-// scripts/with-test-tmpdir.mjs ends the process group; on Node 22 the runner bound cancels the
-// file and the script and its fixture server keep running.
+// Child-process runs: the frozen clock of fixture(t) does not reach them, so NODE_OPTIONS makes
+// the product's budgets (probe, action, decode) unreachable in every node process of the script
+// (AK11850). Residue: the script's own 5 s wait for its fixture server. No own deadline: if the
+// script hangs, on Node 26 the wall bound of scripts/with-test-tmpdir.mjs ends the process
+// group; on Node 22 the runner bound cancels the file and the wrapper then ends what is left.
 for (const [mode, flags, expected] of [
   ["clean", [], 0],
   ["initial", ["--direct-only"], 1],
@@ -415,6 +413,7 @@ for (const [mode, flags, expected] of [
     const { env, calls } = fixture(t, {
       FAKE_CASE: mode,
       FAKE_EXIT: mode === "header" ? "1" : "0",
+      NODE_OPTIONS: UNHURRIED_NODE_OPTIONS,
     });
     const script = new URL("../scripts/bombadil-rich-smoke.sh", import.meta.url).pathname;
     const result = spawnSync("bash", [script, "--skip-build", ...flags], {

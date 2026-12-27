@@ -8,8 +8,10 @@ import process from "node:process";
 import test from "node:test";
 import { checkShape } from "./helpers/check-shape.mjs";
 import { freezeBudgets } from "./helpers/frozen-budgets.mjs";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { importRuntimeModule, runtimeEnv } from "./helpers/runtime-dist.mjs";
+import { UNHURRIED_CLI } from "./helpers/unhurried-cli.mjs";
 
 const bin = new URL("../bin/test-capabilities", import.meta.url).pathname;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -91,12 +93,15 @@ function fixture(t) {
   }
   script(`echo ${canary}; echo ${canary} >&2`);
   function command(args, exit = 0) {
-    const preload = args[0] === "explain" && args[1] === file ? ["--import", guard] : [];
+    const preload = [
+      ...UNHURRIED_CLI,
+      ...(args[0] === "explain" && args[1] === file ? ["--import", guard] : []),
+    ];
     const { status, stdout, stderr } = spawnSync(process.execPath, [...preload, bin, ...args], {
       encoding: "utf8",
       cwd: dir,
       env,
-      timeout: 15000,
+      timeout: HANG_BOUND_MS,
     });
     assert.ok(!(stdout + stderr).includes(canary), "leaked private data");
     assert.equal(status, exit, stdout + stderr);
@@ -230,9 +235,7 @@ test("a policy refusal blocks without target failure; no probe runs", (t) => {
 
 // Rows marked "process" run the suite in this process on a frozen budget clock: explain is the
 // subject, the Bombadil run only arranges the saved result. The banner row is the named CLI smoke
-// for a Bombadil-backed capture. It keeps the product's real budgets: a fake that answers
-// --version after 3000 ms, or acts for longer than the 10 s default, fails it. None of its
-// assertions waits for a budget to expire.
+// for a Bombadil-backed capture; its budgets cannot expire (tests/helpers/unhurried-cli.mjs).
 for (const [label, body, mixed, expected, settlement, via] of [
   ["silent mutation", "exit 0", false, "indeterminate", "unknown", "process"],
   ["fault and silent mutation", "exit 0", true, "failed", "unknown", "process"],

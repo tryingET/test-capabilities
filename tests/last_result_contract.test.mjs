@@ -6,9 +6,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
+import { HANG_BOUND_MS } from "./helpers/hang-bound.mjs";
 import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { runtimeEnv } from "./helpers/runtime-dist.mjs";
+import { UNHURRIED_CLI } from "./helpers/unhurried-cli.mjs";
+import { waitForFact } from "./helpers/wait-for-fact.mjs";
 
 // Also run, unmodified, with the installed bin and an isolated environment.
 const packed = process.env.AX_PACKED_BIN;
@@ -58,9 +60,9 @@ function project(t) {
   }
   configure();
   script(`echo ${secret}; echo ${secret} >&2`);
-  const options = { cwd: dir, env, timeout: 20000, encoding: "utf8" };
+  const options = { cwd: dir, env, timeout: HANG_BOUND_MS, encoding: "utf8" };
   function raw(args, extra = []) {
-    return spawnSync(process.execPath, [...extra, bin, ...args], options);
+    return spawnSync(process.execPath, [...UNHURRIED_CLI, ...extra, bin, ...args], options);
   }
   function run(args, expected = 0, extra = []) {
     const { status, stdout, stderr } = raw(args, extra);
@@ -264,10 +266,10 @@ test("concurrent writer loses before target; reader refuses while a live writer 
   const prior = f.save();
   const release = path.join(f.dir, "release");
   f.script(`while [ ! -e '${release}' ]; do /bin/sleep 0.02; done; echo done`);
-  const child = spawn(process.execPath, [bin, ...retain], f.options);
+  const child = spawn(process.execPath, [...UNHURRIED_CLI, bin, ...retain], f.options);
   const exit = once(child, "close");
   try {
-    for (let i = 0; i < 500 && read(`${f.tool}.log`) === "called\n"; i++) await wait(10);
+    await waitForFact(() => read(`${f.tool}.log`) !== "called\n");
     assert.equal(read(`${f.tool}.log`), "called\ncalled\n");
     assert.equal(fs.existsSync(f.current), false);
     assert.equal(mode(f.pending), 0o600);
@@ -304,9 +306,8 @@ test("a partial write after execution is a runtime fault; even a complete older 
 });
 
 // CLI smoke by necessity: the run kills its own process, and this file also runs against the
-// packed bin. It keeps the product's real budgets (AK11338). A fake that answers --version after
-// 3000 ms settles the receipt `failed`, not `unknown`, and its action never runs. Nothing here
-// waits for a budget to expire.
+// packed bin. Its budgets cannot expire (tests/helpers/unhurried-cli.mjs), so what is in doubt
+// here is the silent action, never a fake that a stalled host started late (AK11850).
 for (const request of [retain, normal]) {
   test(`interrupted mutating ${request.join(" ")} hides prior success without touching the unknown receipt`, (t) => {
     const f = project(t);
@@ -337,8 +338,7 @@ for (const request of [retain, normal]) {
   });
 }
 
-// Named CLI smoke for a Bombadil-backed --retain-last and explain --last. Same residue as above:
-// a --version answer after 3000 ms saves `failed`, not `indeterminate`.
+// Named CLI smoke for a Bombadil-backed --retain-last and explain --last.
 test("a completed uncertain effect remains indeterminate and carries the operator stop instruction", (t) => {
   const f = project(t);
   f.configure("terminal-fuzzer");

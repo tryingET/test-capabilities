@@ -8,11 +8,12 @@ import test from "node:test";
 import { createFakeSurf, readyPages } from "./helpers/fake-surf.mjs";
 import { legacyScript } from "./helpers/legacy-bombadil.mjs";
 import { runtimeEnv } from "./helpers/runtime-dist.mjs";
+import { UNHURRIED_CLI } from "./helpers/unhurried-cli.mjs";
 
 const binPath = new URL("../bin/test-capabilities", import.meta.url).pathname;
 
-function runCli(args, extraEnv = {}) {
-  return spawnSync(process.execPath, [binPath, ...args], {
+function runCli(args, extraEnv = {}, nodeArgs = []) {
+  return spawnSync(process.execPath, [...nodeArgs, binPath, ...args], {
     encoding: "utf8",
     env: runtimeEnv(extraEnv),
   });
@@ -341,10 +342,12 @@ test("CLI test command accepts URL overrides without certifying a Bombadil timeo
     );
     return {
       fakeBombadil,
-      run: () =>
-        runCli(["test", "--config", configPath, "--target", "https://example.com", "--quick"], {
-          TEST_CAPABILITIES_BOMBADIL_BIN: fakeBombadil,
-        }),
+      run: (nodeArgs) =>
+        runCli(
+          ["test", "--config", configPath, "--target", "https://example.com", "--quick"],
+          { TEST_CAPABILITIES_BOMBADIL_BIN: fakeBombadil },
+          nodeArgs,
+        ),
     };
   };
 
@@ -357,12 +360,10 @@ test("CLI test command accepts URL overrides without certifying a Bombadil timeo
     assert.match(`${stuck.stdout}\n${stuck.stderr}`, /Health:\s+fail/);
     assert.match(stuck.stdout, /edge=unmeasured overall=unmeasured/);
 
-    // The argv is read from a fake that exits as soon as it has written it. Its 30 s budget is
-    // never waited for; it only has to outlast the start of one /bin/sh. Residue (AK11338): the
-    // product's real 3000 ms probe comes first. A fake that answers --version later never gets
-    // the action and leaves no argv file. The timed-out run above passes either way.
+    // The argv is read from a fake that exits as soon as it has written it. In this run neither
+    // the version probe's budget nor the action's can expire, however late the fake starts.
     const prompt = given("30s", record);
-    const answered = prompt.run();
+    const answered = prompt.run(UNHURRIED_CLI);
     assert.equal(
       readFileSync(`${prompt.fakeBombadil}.argv`, "utf8").trim().split("\n").at(-1),
       "https://example.com",
