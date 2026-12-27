@@ -39,7 +39,7 @@ for (const [file, from, to] of [
   ["README.md", "agents: {page: {type: surf}}", "agents: {page: {type: bombadil}}"],
   ["README.md", "recommend 2.20.0+", "recommend 2.19.0+"],
   ["README.md", "bombadil 0.8.1", "bombadil 0.8.2"],
-  ["README.md", "does **not** establish", "does establish"],
+  ["README.md", "does **not** have", "does have"],
   ["README.md", "Inspect it.", "Inspect it. Add `--force`."],
   ["README.md", "loopback-only traffic.", "external traffic."],
   ["docs/api/examples.md", "type: bombadil", "type: api-fuzzer"],

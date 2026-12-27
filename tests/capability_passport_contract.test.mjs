@@ -69,7 +69,8 @@ test("capability passport marks quantum and prediction as parked (D1)", () => {
 test("capability passport carries no SurfClient row after the 0.4.0 removal", () => {
   const passport = loadPassport();
 
-  assert.equal(passport.package_version, "0.4.0");
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(passport.package_version, pkg.version);
   assert.equal(
     passport.capabilities.some((entry) => entry.id === "library:SurfClient"),
     false,

@@ -62,7 +62,7 @@ function examples(file, text, expected) {
 
 export function checkGuides(read) {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.4.0", "revisit local vs registry version labels");
+  assert.equal(pkg.version, "0.5.0", "revisit local vs registry version labels");
   assert.equal(pkg.engines.node, ">=22");
   for (const [file, expected] of Object.entries(guides)) {
     const text = read(file);

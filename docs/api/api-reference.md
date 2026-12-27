@@ -260,5 +260,5 @@ console.log(ROOT_CAUSE_FAILURE_CLASSES.includes(knownClass)); // true
 
 ```typescript
 import { VERSION } from 'test-capabilities';
-console.log(VERSION); // '0.4.0'
+console.log(VERSION); // '0.5.0'
 ```

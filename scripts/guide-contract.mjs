@@ -144,7 +144,7 @@ export const guides = {
       trace,
     ],
     require: [
-      "The package can still say `0.4.0`. That does **not** establish these commands or contracts in published npm 0.4.0.",
+      "A checkout says `0.5.0` before that version is published. Published npm 0.4.0 does **not** have all these commands or contracts.",
       "Node.js 22+",
       "recommend 2.20.0+",
       "Require `wait.ready` and `extract`",

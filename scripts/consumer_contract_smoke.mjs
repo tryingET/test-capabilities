@@ -447,7 +447,7 @@ try {
     // The denylist is part of the surface: a consumer can check a script before declaring it.
     assert.equal(packageRoot.findJsMutationSignals("document.querySelector('#go').click()")[0].id, "element_click");
     assert.deepEqual(packageRoot.findJsMutationSignals("document.title"), []);
-    assert.equal(packageRoot.VERSION, "0.4.0");
+    assert.equal(packageRoot.VERSION, ${JSON.stringify(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version)});
 
     const sampleConfigPath = new URL("./node_modules/test-capabilities/test-capabilities.yaml", import.meta.url);
     const sampleConfig = yaml.load(fs.readFileSync(sampleConfigPath, "utf8"));

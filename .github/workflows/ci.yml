@@ -70,12 +70,6 @@ jobs:
         run: |
           npm install -g npm@12.0.2
           node scripts/prepare-release-artifact.mjs preflight
-      - name: Ensure ripgrep is available
-        run: |
-          if ! command -v rg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ripgrep
-          fi
       - name: Install fresh dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check package/version contract without creating public intent
@@ -131,12 +125,6 @@ jobs:
         run: |
           npm install -g npm@12.0.2
           node scripts/prepare-release-artifact.mjs preflight
-      - name: Ensure ripgrep is available
-        run: |
-          if ! command -v rg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ripgrep
-          fi
       - name: Install dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run smoke lane
@@ -172,12 +160,6 @@ jobs:
         run: |
           npm install -g npm@12.0.2
           node scripts/prepare-release-artifact.mjs preflight
-      - name: Ensure ripgrep is available
-        run: |
-          if ! command -v rg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ripgrep
-          fi
       - name: Install dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run full lane
@@ -213,12 +195,6 @@ jobs:
         run: |
           npm install -g npm@12.0.2
           node scripts/prepare-release-artifact.mjs preflight
-      - name: Ensure ripgrep is available
-        run: |
-          if ! command -v rg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ripgrep
-          fi
       - name: Install dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run deep package lane

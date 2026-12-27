@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "capability_passport_projection",
   "repo_name": "test-capabilities",
-  "package_version": "0.4.0",
+  "package_version": "0.5.0",
   "projection_note": "Informational projection for this checkout only. Not packed. Neither package_version nor verified establishes published behavior. Use capabilities --json in the matching local tarball. Candidate future AK model. Repository checks are not configuration, operational status, target proof or permission.",
   "support_state_vocabulary": [
     "supported",

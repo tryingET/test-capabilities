@@ -12,9 +12,9 @@ Use `test-capabilities` to answer a narrow question: **what did this run actuall
 Start with one CLI smoke or one page, not an entire project. Even `--help` on a target runs code.
 
 **Version boundary:** this guide describes local `main` and a tarball packed from the same
-revision. The package can still say `0.4.0`. That does **not** establish these commands or
-contracts in published npm 0.4.0. Check the trusted artifact's provenance and help; stop on
-mismatch. Don't fetch a replacement with `npx`.
+revision. A checkout says `0.5.0` before that version is published. Published npm 0.4.0
+does **not** have all these commands or contracts. Check the trusted artifact's provenance and
+help; stop on mismatch. Don't fetch a replacement with `npx`.
 
 | Question | Choose | Limit |
 |---|---|---|

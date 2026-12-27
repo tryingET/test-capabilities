@@ -96,7 +96,9 @@ are rechecked; current source budgets remain enforced. The workflow retains the 
 manifest and runner's digest outputs before treating retention as artifact identity proof.
 A synthetic qualification ref is not a public tag or production attestation. A version
 already carrying a canonical tag cannot qualify new bytes as the same release; select a
-new package version through its owning release process rather than replacing that tag. Canonical
+new package version through its owning release process rather than replacing that tag. So the
+first commit on `main` after a release raises the package version (AK11452): until then every
+push fails this lane, and a checkout cannot be told apart from the published version. Canonical
 strict-docs-provider access and external npm Trusted Publisher settings remain separate
 pre-publication checks; this lane neither provisions nor claims them.
 
