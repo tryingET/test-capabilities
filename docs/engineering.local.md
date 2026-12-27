@@ -118,7 +118,9 @@ When checking that an initially empty `TMPDIR` stays empty with npm 12, set
 
 The owned-lane [contract](../../docs/project/standardized-justfile-contract.md) standardizes
 outer names. Direct evidence (`policy/engineering-lane.json`, `package.json`, `.nvmrc`)
-selects `pi-ts`, Node >=22 and npm; CI uses Node 22. The pi-ts Justfile addendum and its
+selects `pi-ts`, Node >=22 and npm; CI uses Node 22. `engines` `>=22` is the consumer's range (the
+packed 0.5.0 CLI and API ran on Node 22.0.0, AK11451); working on this repo needs Node 22.12 or later,
+because c8 12 does. The pi-ts Justfile addendum and its
 `disciplines/validation.md` cross-reference were read from the engineering-core owner.
 This repo ships a CLI/library, not a dev server or an extension activation command.
 

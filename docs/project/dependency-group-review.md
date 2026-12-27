@@ -56,7 +56,6 @@ The remaining package entries are dev/build/test dependencies in `package.json`:
 | `@types/node` | Node TypeScript typing | Expected dev dependency. |
 | `@typescript/native-preview` | native TypeScript preview compiler used by repo quality checks | Expected dev/build dependency under current quality posture. |
 | `fast-check` | property tests | Expected dev dependency. |
-| `vitest` | test tooling dependency retained in manifest | Review prompt: direct current scripts use `node --test` and Cucumber; verify whether Vitest is still required before any removal proposal. |
 
 ## Scenario interpretation
 
@@ -72,14 +71,14 @@ This is a more useful architecture signal than a flat observed/unobserved list. 
 CLI shell: commander + chalk + figlet + ora
 Config/API/kernel: js-yaml + zod
 Internal modules: mostly local code / Node builtins under current probes
-Dev proof suite: biome + cucumber + types + tsgo + fast-check + vitest review prompt
+Dev proof suite: biome + cucumber + types + tsgo + fast-check
 ```
 
 ## Follow-up review prompts
 
 These are review prompts, not actions:
 
-1. **Vitest manifest review**: confirm whether `vitest` still has a live role. If not, open a separate dependency-removal proposal with tests and packed-consumer proof.
+1. **Vitest manifest review**: closed 2026-12-27 (AK11451). No script, config or import used `vitest`; it was removed with its 67 transitive packages, and no other locked version changed.
 2. **CLI presentation budget**: decide whether `figlet` and `ora` should remain eager imports in `bin/test-capabilities` or become lazy/conditional if startup cost or non-interactive output policy becomes important.
 3. **Package/API boundary test**: preserve at least one package-level probe that imports/uses the public API without loading `bin/test-capabilities`, because it guards against accidentally coupling API consumers to CLI presentation dependencies.
 4. **Dependency replacement/removal authority**: route any actual dependency removal through a separate owner-approved change, ideally with dep-surgeon or equivalent replacement evidence, test-capabilities validation, and ts-quality adoption proof.

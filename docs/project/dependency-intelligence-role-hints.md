@@ -33,7 +33,7 @@ Can this dependency be removed or replaced?
 ## Categories used
 
 - `runtime` — shipped CLI/runtime behavior, such as `commander`, `chalk`, `ora`, `figlet`, `js-yaml`, and `zod`.
-- `test-tooling` — test execution support, such as `vitest`, `@cucumber/cucumber`, and `fast-check`.
+- `test-tooling` — test execution support, such as `@cucumber/cucumber` and `fast-check`.
 - `type-tooling` — typecheck/build typing support, such as `@types/*` and `@typescript/native-preview`.
 - `lint-format-tooling` — lint/format support, such as `@biomejs/biome`.
 - `platform-optional-binary` — OS/arch-specific package families, such as `@biomejs/cli-*`, `@typescript/native-preview-*`, `@esbuild/*`, and `@rollup/rollup-*`.

@@ -315,31 +315,6 @@
         "replacementAuthority": false,
         "note": "Accepted test-tooling role only."
       }
-    },
-    {
-      "packageName": "vitest",
-      "role": "test-tooling",
-      "appliesTo": "direct-dependency-root",
-      "decisionStatus": "accepted",
-      "evidenceStatus": "expected-not-observed",
-      "expectedScenarios": ["test", "unit-test"],
-      "source": "test-capabilities source-owner review",
-      "sourceRef": "docs/project/dependency-intelligence-role-hints.md",
-      "rationale": "Unit-test tooling is expected in test scenarios, not ordinary CLI runtime scenarios.",
-      "currentEvidenceRefs": [
-        {
-          "path": ".dependency-intelligence/dependency-role-hints.v1.json",
-          "kind": "dependency-role-hints",
-          "tool": "dep-diet"
-        }
-      ],
-      "followUps": ["Use unit-test scenarios when reviewing Vitest changes."],
-      "authority": {
-        "dependencyChangeAuthority": false,
-        "removalAuthority": false,
-        "replacementAuthority": false,
-        "note": "Accepted test-tooling role only."
-      }
     }
   ],
   "nonAuthorizations": {

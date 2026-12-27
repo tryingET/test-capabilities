@@ -49,7 +49,6 @@ Tooling dependencies with expected lifecycle-specific evidence:
 - `@types/node` — type tooling
 - `@typescript/native-preview` — type tooling
 - `fast-check` — test/property tooling
-- `vitest` — test/unit tooling
 
 ## Evidence interpretation
 

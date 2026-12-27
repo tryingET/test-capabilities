@@ -142,15 +142,6 @@
       "confidence": "hint-only"
     },
     {
-      "packageName": "vitest",
-      "role": "test-tooling",
-      "appliesTo": "direct-dependency-root",
-      "expectedScenarios": ["test", "unit-test"],
-      "absenceFromRuntimeScenario": "expected-unless-matching-lifecycle-scenario",
-      "source": "test-capabilities review-program dogfood",
-      "confidence": "hint-only"
-    },
-    {
       "packageName": "zod",
       "role": "runtime",
       "appliesTo": "direct-dependency-root",
